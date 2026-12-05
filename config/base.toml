@@ -1,0 +1,29 @@
+# Configuración del pipeline. Lo que depende del entorno o de la corrida se pisa
+# desde el Job con parámetros (p. ej. environment.catalog, run.start_date).
+
+[environment]
+catalog = "vuelos_grupo_1"
+bronze_schema = "bronze"
+silver_schema = "silver"
+gold_schema = "gold"
+
+[source.flights]
+# Volumen de Unity Catalog con los CSV de Kaggle (F1). {catalog} se completa con
+# environment.catalog, así otro entorno lee su propio volumen.
+volume_path = "/Volumes/{catalog}/bronze/flights_raw"
+files = ["flights.csv", "airlines.csv", "airports.csv"]
+
+[run]
+# Rango temporal de la corrida (yyyy-mm-dd)
+start_date = "2015-01-01"
+end_date = "2015-12-31"
+
+[weather]
+# F2: Open-Meteo, archivo histórico ERA5 (uso no comercial, sin API key)
+base_url = "https://archive-api.open-meteo.com/v1/archive"
+top_n_origin_airports = 50
+hourly_variables = ["temperature_2m", "precipitation", "snowfall", "wind_speed_10m", "wind_gusts_10m", "cloud_cover"]
+timezone = "auto"
+# Límites del plan gratuito. El peso por llamada es una cota superior (ver weather/open_meteo.py)
+daily_weight_budget = 10000
+max_retries = 5

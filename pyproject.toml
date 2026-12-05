@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tpi-vuelos"
+version = "0.1.0"
+description = "Pipeline Medallion de vuelos domésticos 2015 (TPI Data Engineering)"
+requires-python = ">=3.11"
+# Databricks Runtime ya trae pyspark y delta: no se declaran acá.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# Solo para correr las tareas desde la máquina local contra el workspace (Databricks Connect).
+# La versión tiene que ser compatible con el cómputo serverless del workspace.
+connect = ["databricks-connect"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
