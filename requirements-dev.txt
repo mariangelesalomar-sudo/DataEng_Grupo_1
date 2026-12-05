@@ -1,0 +1,4 @@
+# Entorno local de pruebas (Python 3.11+ y Java 8/11/17).
+-r requirements.txt
+pyspark==3.5.*
+pytest>=8

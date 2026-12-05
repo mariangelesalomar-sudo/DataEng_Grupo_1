@@ -1,0 +1,2 @@
+# Dependencias de ejecución (en Databricks ya vienen con el runtime / serverless).
+requests>=2.31

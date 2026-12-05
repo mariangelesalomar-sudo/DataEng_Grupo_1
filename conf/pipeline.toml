@@ -1,0 +1,57 @@
+# Configuración del pipeline (valores por defecto).
+# Los parámetros del Job (catalog, start_date, end_date, ...) pisan estos valores
+# en cada corrida; acá queda solo lo que no cambia entre entornos.
+
+[pipeline]
+catalog = "grupo1_vuelos_dev"
+start_date = "2015-01-01"
+end_date = "2015-12-31"
+top_n_airports = 50
+
+[landing]
+# Rutas relativas al volumen /Volumes/<catalog>/bronze/landing
+kaggle_dir = "kaggle"           # kaggle/flights/, kaggle/airlines/, kaggle/airports/
+weather_dir = "open_meteo"
+holidays_dir = "nager"
+checkpoints_dir = "_checkpoints"
+
+[open_meteo]
+url = "https://archive-api.open-meteo.com/v1/archive"
+hourly_variables = [
+  "temperature_2m",
+  "precipitation",
+  "snowfall",
+  "wind_speed_10m",
+  "wind_gusts_10m",
+  "cloud_cover",
+]
+locations_per_request = 10      # coordenadas por llamada
+max_weight_per_minute = 500     # límite del plan gratuito: 600
+max_weight_per_run = 4000       # límite diario: 10.000; dejamos margen
+max_retries = 5
+backoff_seconds = 10
+timeout_seconds = 60
+# Si falla más de esta fracción de llamadas, la tarea termina en error
+max_failed_fraction = 0.0
+
+[nager]
+url = "https://date.nager.at/api/v3/PublicHolidays/{year}/US"
+
+[weather_categories]
+# Precipitación en mm/h (umbrales usuales de intensidad de lluvia)
+precipitation_light_max = 2.5
+precipitation_moderate_max = 7.6
+# Viento en km/h
+wind_calm_max = 20.0
+wind_moderate_max = 40.0
+# Temperatura en °C
+temperature_freezing_max = 0.0
+temperature_cold_max = 10.0
+temperature_mild_max = 25.0
+
+[ml]
+target_delay_minutes = 15
+history_window_days = 28
+# Particiones temporales: train < validation_start <= validation < test_start <= test
+validation_start = "2015-09-01"
+test_start = "2015-11-01"

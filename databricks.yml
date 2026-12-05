@@ -1,0 +1,46 @@
+# Databricks Asset Bundle: define el Job del pipeline como código.
+# Despliegue: databricks bundle deploy -t dev --var notification_email=<mail>
+bundle:
+  name: tpi-vuelos-grupo1
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catálogo de Unity Catalog del entorno
+    default: grupo1_vuelos_dev
+  start_date:
+    description: Primer día a procesar (yyyy-mm-dd)
+    default: "2015-01-01"
+  end_date:
+    description: Último día a procesar (yyyy-mm-dd)
+    default: "2015-12-31"
+  git_branch:
+    description: Rama del repositorio desde la que corre el Job
+    default: main
+  notification_email:
+    description: Mail que recibe los avisos de fallo y de demora del Job
+  catalog_managed_location:
+    description: "URL abfss:// de la External Location donde vive el catálogo (vacío = default del metastore)"
+    default: ""
+  gold_reader:
+    description: Usuario o grupo de la cátedra con lectura sobre gold (vacío = no otorgar)
+    default: ""
+  trigger_pause_status:
+    description: PAUSED o UNPAUSED para el trigger por llegada de archivos
+    default: PAUSED
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: https://adb-7405617241805135.15.azuredatabricks.net
+
+  prod:
+    workspace:
+      host: https://adb-7405617241805135.15.azuredatabricks.net
+    variables:
+      catalog: grupo1_vuelos_prod
+      trigger_pause_status: UNPAUSED
