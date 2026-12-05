@@ -7,12 +7,6 @@ bronze_schema = "bronze"
 silver_schema = "silver"
 gold_schema = "gold"
 
-[source.flights]
-# Volumen de Unity Catalog con los CSV de Kaggle (F1). {catalog} se completa con
-# environment.catalog, así otro entorno lee su propio volumen.
-volume_path = "/Volumes/{catalog}/bronze/flights_raw"
-files = ["flights.csv", "airlines.csv", "airports.csv"]
-
 [run]
 # Rango temporal de la corrida (yyyy-mm-dd)
 start_date = "2015-01-01"
