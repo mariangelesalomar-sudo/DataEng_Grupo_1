@@ -119,6 +119,73 @@ def test_fetch_no_reintenta_ante_400():
     assert len(llamadas) == 1
 
 
+def test_fetch_reintenta_ante_corte_de_red(monkeypatch):
+    monkeypatch.setattr(om.time, "sleep", lambda s: None)
+    respuestas = iter([urllib.error.URLError("sin conexión"), TimeoutError(), b"[]"])
+
+    def opener(url):
+        r = next(respuestas)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    assert om.fetch_json("u", opener=opener) == []
+
+
+# --- peso conservador y límite de velocidad ----------------------------------
+
+def test_peso_conservador_nunca_baja_de_1_por_ubicacion():
+    assert om.request_weight(1, 7, 6) == 1.0          # menos de 14 días y de 10 variables
+    assert om.request_weight(10, 31, 6) == pytest.approx(10 * 31 / 14)
+    assert om.request_weight(1, 14, 20) == 2.0
+    with pytest.raises(ValueError):
+        om.request_weight(-1, 1, 1)
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+        self.sleeps = []
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.sleeps.append(s)
+        self.t += s
+
+
+def test_limitador_deja_pasar_mientras_entra_en_la_ventana():
+    clock = FakeClock()
+    lim = om.RateLimiter([(60, 100)], clock=clock, sleep=clock.sleep)
+    assert lim.acquire(40) == 0
+    assert lim.acquire(60) == 0
+    assert clock.sleeps == []
+
+
+def test_limitador_espera_a_que_se_libere_la_ventana():
+    clock = FakeClock()
+    lim = om.RateLimiter([(60, 100)], clock=clock, sleep=clock.sleep)
+    lim.acquire(60)
+    clock.t = 10
+    assert lim.acquire(60) == pytest.approx(50.5)  # espera a que venza la llamada de t=0
+    assert clock.t == pytest.approx(60.5)
+
+
+def test_limitador_respeta_la_ventana_mas_restrictiva():
+    clock = FakeClock()
+    lim = om.RateLimiter([(60, 1000), (3600, 100)], clock=clock, sleep=clock.sleep)
+    lim.acquire(80)
+    clock.t = 120  # ya pasó el minuto, pero no la hora
+    assert lim.acquire(80) == pytest.approx(3600 - 120 + 0.5)
+
+
+def test_llamada_mas_pesada_que_el_limite_pasa_sola():
+    clock = FakeClock()
+    lim = om.RateLimiter([(60, 100)], clock=clock, sleep=clock.sleep)
+    assert lim.acquire(250) == 0
+
+
 def test_fetch_agota_reintentos_y_falla(monkeypatch):
     monkeypatch.setattr(om.time, "sleep", lambda s: None)
 

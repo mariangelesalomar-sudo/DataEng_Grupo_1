@@ -118,8 +118,10 @@ def build_weather_airports(
     bronze_schema: str,
     silver_schema: str,
     n: int,
+    table: str = WEATHER_AIRPORTS_TABLE,
+    write: bool = True,
 ) -> tuple[list[RankedAirport], ExcludedOrigins]:
-    """Calcula el ranking desde bronze y lo guarda (reemplazo total) en silver.weather_airports."""
+    """Calcula el ranking desde bronze y, si write, lo guarda (reemplazo total) en silver."""
     from pyspark.sql import functions as F
 
     counts_rows = (
@@ -141,6 +143,8 @@ def build_weather_airports(
 
     ranked = select_top_airports(origin_counts, airports, n)
     _, excluded = split_origins(origin_counts)
+    if not write:
+        return ranked, excluded
 
     (
         spark.createDataFrame(
@@ -151,6 +155,6 @@ def build_weather_airports(
         .write.format("delta")
         .mode("overwrite")
         .option("overwriteSchema", "true")
-        .saveAsTable(f"{catalog}.{silver_schema}.{WEATHER_AIRPORTS_TABLE}")
+        .saveAsTable(f"{catalog}.{silver_schema}.{table}")
     )
     return ranked, excluded

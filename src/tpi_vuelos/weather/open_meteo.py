@@ -32,10 +32,60 @@ class Airport:
 
 
 def estimate_weight(n_locations: int, n_days: int, n_variables: int) -> float:
-    """peso = n_ubicaciones × (n_días / 14) × (n_variables / 10). Es una cota superior."""
+    """peso = n_ubicaciones × (n_días / 14) × (n_variables / 10). Es la fórmula de la consigna."""
     if n_locations < 0 or n_days < 0 or n_variables < 0:
         raise ValueError("Las cantidades no pueden ser negativas")
     return n_locations * (n_days / 14) * (n_variables / 10)
+
+
+def request_weight(n_locations: int, n_days: int, n_variables: int) -> float:
+    """Versión conservadora de la fórmula: una ubicación nunca pesa menos de 1 llamada.
+
+    peso = n_ubicaciones × max(1, n_días / 14) × max(1, n_variables / 10)
+    Es la que se usa para controlar cuota y velocidad: si sobreestima, solo esperamos de más.
+    """
+    if n_locations < 0 or n_days < 0 or n_variables < 0:
+        raise ValueError("Las cantidades no pueden ser negativas")
+    return n_locations * max(1.0, n_days / 14) * max(1.0, n_variables / 10)
+
+
+class RateLimiter:
+    """Mantiene el peso consumido debajo de varios límites a la vez (p. ej. por minuto y por hora).
+
+    limits: pares (ventana_en_segundos, peso_máximo). Antes de cada llamada, acquire(peso)
+    espera lo necesario para que la llamada entre en todas las ventanas.
+    """
+
+    def __init__(
+        self,
+        limits: Sequence[tuple[float, float]],
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.limits = list(limits)
+        self.clock = clock
+        self.sleep = sleep
+        self._events: list[tuple[float, float]] = []
+
+    def _used(self, now: float, window: float) -> float:
+        return sum(w for t, w in self._events if now - t < window)
+
+    def acquire(self, weight: float) -> float:
+        """Espera hasta que la llamada entre en todas las ventanas. Devuelve los segundos esperados."""
+        waited = 0.0
+        while True:
+            now = self.clock()
+            wait = 0.0
+            for window, max_weight in self.limits:
+                needed = min(weight, max_weight)  # una llamada más pesada que el límite pasa sola
+                if self._used(now, window) + needed > max_weight:
+                    oldest = min(t for t, _ in self._events if now - t < window)
+                    wait = max(wait, oldest + window - now + 0.5)
+            if wait <= 0:
+                self._events.append((now, weight))
+                return waited
+            self.sleep(wait)
+            waited += wait
 
 
 def check_daily_budget(planned_weight: float, daily_budget: float) -> None:
@@ -113,7 +163,7 @@ def fetch_json(
     timeout: float = 60.0,
     opener: Callable[[str], bytes | str] | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]]:
-    """GET con reintentos ante 429 y 5xx. Respeta Retry-After si viene numérico."""
+    """GET con reintentos ante 429, 5xx y cortes de red. Respeta Retry-After si viene numérico."""
     get = opener or (lambda u: urllib.request.urlopen(u, timeout=timeout).read())
     for attempt in range(max_retries + 1):
         try:
@@ -122,6 +172,11 @@ def fetch_json(
             if err.code not in RETRYABLE_STATUS or attempt == max_retries:
                 raise
             time.sleep(_retry_delay(err, attempt, backoff_seconds))
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            # Errores de red (sin respuesta HTTP): también se reintentan
+            if attempt == max_retries:
+                raise
+            time.sleep(backoff_seconds * 2**attempt)
     raise RuntimeError("inalcanzable: el bucle de reintentos siempre retorna o lanza")
 
 
