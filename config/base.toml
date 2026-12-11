@@ -1,0 +1,47 @@
+# Configuración del pipeline. Lo que depende del entorno o de la corrida se pisa
+# desde el Job con parámetros (p. ej. environment.catalog, run.start_date).
+
+[environment]
+catalog = "vuelos_grupo_1"
+bronze_schema = "bronze"
+silver_schema = "silver"
+gold_schema = "gold"
+
+[run]
+# Rango temporal de la corrida (yyyy-mm-dd)
+start_date = "2015-01-01"
+end_date = "2015-12-31"
+
+[weather]
+# F2: Open-Meteo, archivo histórico ERA5 (uso no comercial, sin API key)
+base_url = "https://archive-api.open-meteo.com/v1/archive"
+# Cantidad de aeropuertos de origen con clima: un número (los N con más vuelos) o "all"
+# (todos los que tengan coordenadas). La consigna pide al menos 50.
+top_n_origin_airports = 50
+hourly_variables = ["temperature_2m", "precipitation", "snowfall", "wind_speed_10m", "wind_gusts_10m", "cloud_cover"]
+timezone = "auto"
+# Tablas
+airports_table = "weather_airports"    # silver: aeropuertos elegidos
+raw_table = "weather_raw"              # bronze: respuestas de la API tal cual
+errors_table = "ingestion_errors"      # bronze: lo que no se pudo ingestar y por qué
+# Cada llamada pide un mes para este grupo de aeropuertos
+locations_per_request = 10
+# Límites del plan gratuito: 600/min, 5.000/hora, 10.000/día. Dejamos margen.
+# El peso se estima con la fórmula conservadora (ver weather/open_meteo.py: request_weight)
+max_weight_per_minute = 500
+max_weight_per_hour = 4000
+daily_weight_budget = 8000
+# Reintentos ante 429, 5xx y cortes de red
+max_retries = 5
+backoff_seconds = 10
+timeout_seconds = 60
+# Se guarda en bronze cada tantas llamadas (si la corrida se corta, lo traído no se pierde)
+flush_every_requests = 5
+
+[airport_coordinate_overrides]
+# airports.csv no trae coordenadas para estos 3 aeropuertos. Se completan desde OurAirports
+# (consultado el 2026-12-11). Solo se usan si airports.csv no tiene coordenadas válidas:
+# nunca reemplazan un dato de la fuente.
+ECP = { latitude = 30.357106, longitude = -85.795414, source = "https://ourairports.com/airports/KECP/" }
+PBG = { latitude = 44.650902, longitude = -73.468102, source = "https://ourairports.com/airports/KPBG/" }
+UST = { latitude = 29.959200, longitude = -81.339798, source = "https://ourairports.com/airports/KSGJ/" }

@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Databricks / secretos
+.databricks/
+.env
+
+# Datos: nunca se versionan (los CSV de Kaggle y las respuestas de la API viven en Databricks)
+*.csv
+*.parquet
+data/
+
+# Material local que no es parte del proyecto
+Documentacion/
+scratch/
