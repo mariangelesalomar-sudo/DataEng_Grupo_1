@@ -91,7 +91,9 @@ class RateLimiter:
 def check_daily_budget(planned_weight: float, daily_budget: float) -> None:
     if planned_weight > daily_budget:
         raise RuntimeError(
-            f"La corrida necesita ~{planned_weight:.0f} de peso y el presupuesto diario es {daily_budget:.0f}"
+            f"La corrida necesita ~{planned_weight:.0f} de peso y el presupuesto diario es {daily_budget:.0f}. "
+            "Partila en rangos de fechas más chicos (--start-date / --end-date): la carga es "
+            "incremental y cada corrida pide solo lo que falta."
         )
 
 
