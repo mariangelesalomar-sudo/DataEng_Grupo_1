@@ -40,18 +40,19 @@ Código en `src/tpi_vuelos/weather/`, tareas en `src/tpi_vuelos/tasks/`, paráme
 
   Por eso cada vuelo toma el clima de su hora de salida **redondeada hacia abajo** (un vuelo de las 14:35 usa el registro de las 14:00): todo ese dato ya ocurrió antes de la salida.
 
-### D3. Qué aeropuertos: todos (322), no solo los 50 con más vuelos
+### D3. Qué aeropuertos: los 50 de origen con más vuelos
 
-- **Decisión:** pedir clima para los **322 aeropuertos** de origen (`--top-n all`). El parámetro admite un número N (los N con más vuelos) o `all`; el valor por defecto en config es 50.
-- **Alternativas:**
-  - *Top 50* (mínimo de la consigna): cubre el 81 % de los vuelos.
-  - *Por ciudad*: agrupar aeropuertos de la misma ciudad. Se descartó para la ingesta porque el clima se pide por coordenadas y cada aeropuerto tiene las suyas; el análisis por ciudad puede hacerse después en Gold agregando.
-- **Por qué todos:** el costo extra en la API es bajo (ver D5), y así ningún vuelo queda sin clima. Se cubren 5.332.914 vuelos.
-- **Ranking:** se cuentan los vuelos por `ORIGIN_AIRPORT` en `bronze.flights`; los empates se resuelven por código para que el resultado sea reproducible.
+- **Consigna:** "el clima se pide **solo para los 50 aeropuertos de origen con más vuelos**. Los vuelos de otros orígenes siguen en el pipeline, sin variables de clima." El motivo es acotar llamadas y costo.
+- **Decisión:** el pipeline trabaja con el **top 50**, que cubre el 81 % de los vuelos con código IATA. Es el valor por defecto en `config/base.toml` (`top_n_origin_airports = 50`), así que el Job corre con 50. En Gold, el clima se cruza **solo para esos 50** (`silver.weather_airports.rank <= 50`).
+- **Vuelos de los otros orígenes:** siguen en el pipeline, con las variables de clima en nulo. Cómo se tratan en cada tabla Gold se decide y justifica allí.
+- **Parámetro:** `--top-n` acepta un número N (los N con más vuelos) o `all` (todos los que tengan coordenadas). Ampliar o achicar el universo es cambiar un valor, sin tocar código.
+- **Nota sobre la carga de 2015:** durante el desarrollo, la carga se corrió con `--top-n all` (322 aeropuertos) para probar que el pipeline escala, respetando los límites de la API (ver D5). Por eso Bronze y Silver del clima tienen los 322. No cambia el resultado del top 50: el ranking es el mismo y Gold filtra por `rank`.
+- **Alternativa descartada, *por ciudad*:** agrupar los aeropuertos de una misma ciudad. El clima se pide por coordenadas y cada aeropuerto tiene las suyas; el análisis por ciudad puede hacerse después en Gold agregando.
+- **Ranking:** se cuentan los vuelos por `ORIGIN_AIRPORT` en `bronze.flights`. Los empates se resuelven por código para que el resultado sea reproducible.
 
 ### D4. Coordenadas faltantes (ECP, PBG, UST)
 
-- **Problema:** `airports.csv` no trae latitud/longitud para 3 de los 322 aeropuertos.
+- **Problema:** `airports.csv` no trae latitud/longitud para 3 de los 322 aeropuertos. Ninguno está en el top 50 (puestos 129, 303 y 313): solo importa al correr con `all`.
 - **Decisión:** completarlas desde **OurAirports**, declaradas en `config/base.toml` (`[airport_coordinate_overrides]`) **con la URL de la fuente**.
 - **Reglas:** un override **solo completa** coordenadas faltantes o inválidas, nunca pisa un dato de la fuente. La columna `coordinates_source` de `silver.weather_airports` indica de dónde salió cada coordenada (trazabilidad).
 - **Alternativa descartada:** dejarlos sin clima. Con `all` el código igual los saltea y lo informa si no tienen coordenadas; con un N fijo falla, para no entregar menos aeropuertos de los pedidos sin avisar.

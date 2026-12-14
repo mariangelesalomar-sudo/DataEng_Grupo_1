@@ -39,6 +39,7 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
   - `silver.dq_results`.
 - Open-Meteo devuelve horas con un **desfase fijo, sin horario de verano**. Silver convierte de hora de la API a UTC y de ahí a hora local IANA. El 8/3 tiene 23 horas; el 1/11 se conserva la primera 01:00.
 - Lluvia y nieve son el acumulado de la hora anterior; las ráfagas, el máximo de la hora anterior. Temperatura, viento y nubosidad son instantáneos.
+- **La consigna pide clima SOLO para los 50 aeropuertos de origen con más vuelos.** Las tablas tienen los 322 porque se cargó con `--top-n all`, pero en Gold se usa `silver.weather_airports.rank <= 50`. Los demás vuelos van sin clima (nulo). El default de la config es 50.
 - **Cruce con vuelos:** aeropuerto de origen + hora de salida programada local redondeada hacia abajo = `weather_ts_local`.
 - Límites de la API: 600 por minuto, 5.000 por hora, 10.000 por día de peso. Cargar en tandas (3 de 4 meses para 322 aeropuertos) con al menos 1 hora entre tandas.
 - Octubre 2015 en `flights.csv` trae códigos de aeropuerto numéricos del BTS: por ahora queda afuera del cruce.
