@@ -24,10 +24,12 @@ compara ambas sobre casos conocidos (verify_time_conversion): si no coinciden, f
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
+
+from .. import quality
+from ..quality import Check, CheckResult, blocking_failures
 
 HOURLY_TABLE = "weather_hourly"
 DQ_TABLE = "dq_results"
@@ -109,13 +111,6 @@ TIME_CASES: tuple[tuple[str, int, str], ...] = (
 )
 
 
-@dataclass(frozen=True)
-class Check:
-    name: str
-    failing_rows: str  # expresión SQL verdadera para las filas que FALLAN
-    severity: str = "error"  # "error" detiene la tarea; "warn" solo se registra
-
-
 CHECKS: tuple[Check, ...] = (
     Check("hora_convertida", "weather_ts_local IS NULL OR weather_ts_utc IS NULL"),
     Check("zona_horaria_presente", "timezone IS NULL"),
@@ -130,26 +125,9 @@ CHECKS: tuple[Check, ...] = (
 )
 
 
-@dataclass(frozen=True)
-class CheckResult:
-    check_name: str
-    severity: str
-    failed_rows: int
-    total_rows: int
-
-    @property
-    def passed(self) -> bool:
-        return self.failed_rows == 0
-
-
-def blocking_failures(results: Sequence[CheckResult]) -> list[CheckResult]:
-    """Los controles de severidad 'error' que fallaron: detienen la tarea."""
-    return [r for r in results if r.severity == "error" and not r.passed]
-
-
 def results_from_counts(counts: Mapping[str, int], total: int, extra: Sequence[CheckResult] = ()) -> list[CheckResult]:
     """Arma los resultados de CHECKS a partir de los conteos de filas que fallan."""
-    return [CheckResult(c.name, c.severity, int(counts.get(c.name) or 0), total) for c in CHECKS] + list(extra)
+    return quality.results_from_counts(CHECKS, counts, total, extra)
 
 
 # --- Spark -------------------------------------------------------------------

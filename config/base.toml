@@ -40,6 +40,23 @@ timeout_seconds = 60
 # Se guarda en bronze cada tantas llamadas (si la corrida se corta, lo traído no se pierde)
 flush_every_requests = 5
 
+[flights]
+# F1: vuelos de Kaggle 2015. Bronze los guarda como texto; silver los tipa y valida.
+bronze_table = "flights"                 # bronze: flights.csv tal cual
+bronze_airlines_table = "airlines"       # bronze: airlines.csv (control: la aerolínea existe)
+bronze_airports_table = "airports"       # bronze: airports.csv (control: el aeropuerto existe)
+silver_table = "flights"                 # silver: un vuelo programado por fila
+quarantine_table = "flights_quarantine"  # silver: filas que no pasan las reglas, con el motivo
+code_map_table = "airport_code_map"      # silver: traducción de códigos BTS (octubre) a IATA
+dq_table = "dq_results"                  # silver: resultado de los controles de calidad
+# Variable objetivo: llegada con esta cantidad de minutos de retraso o más
+delay_threshold_minutes = 15
+# Traducción de códigos BTS a IATA (ver D15 en docs/decisiones.md): se busca el mismo vuelo
+# (aerolínea, número, hora de salida programada, distancia) en estos meses, que traen IATA.
+code_map_reference_months = [9, 11]
+code_map_min_agreement = 0.9   # fracción mínima de vuelos que coinciden en el mismo IATA
+code_map_min_flights = 5       # vuelos mínimos de evidencia (los aeropuertos chicos tienen 7 a 18 en octubre)
+
 [airport_coordinate_overrides]
 # airports.csv no trae coordenadas para estos 3 aeropuertos. Se completan desde OurAirports
 # (consultado el 2026-12-11). Solo se usan si airports.csv no tiene coordenadas válidas:

@@ -42,7 +42,14 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 - **La consigna pide clima SOLO para los 50 aeropuertos de origen con más vuelos.** Las tablas tienen los 322 porque se cargó con `--top-n all`, pero en Gold se usa `silver.weather_airports.rank <= 50`. Los demás vuelos van sin clima (nulo). El default de la config es 50.
 - **Cruce con vuelos:** aeropuerto de origen + hora de salida programada local redondeada hacia abajo = `weather_ts_local`.
 - Límites de la API: 600 por minuto, 5.000 por hora, 10.000 por día de peso. Cargar en tandas (3 de 4 meses para 322 aeropuertos) con al menos 1 hora entre tandas.
-- Octubre 2015 en `flights.csv` trae códigos de aeropuerto numéricos del BTS: por ahora queda afuera del cruce.
+- Octubre 2015 en `flights.csv` trae códigos de aeropuerto numéricos del BTS: silver de vuelos los traduce a IATA (`silver.airport_code_map`, D15).
+
+## Vuelos (F1), silver
+
+- `silver.flights`: un vuelo programado por fila (incluye cancelados y desviados), clave (fecha, aerolínea, número, origen, salida programada), `flight_id` = xxhash64 de esa clave.
+- `scheduled_departure_hour_local` (TIMESTAMP_NTZ) es la clave de unión con `silver.weather_hourly.weather_ts_local`.
+- Lo que no pasa las reglas va a `silver.flights_quarantine` con `_quarantine_reason`; nunca se descarta en silencio.
+- Controles comunes en `src/tpi_vuelos/quality.py`. Tests con Spark local en `tests/test_flights_silver_spark.py` (se saltean si no hay pyspark).
 
 ## Pendiente
 
