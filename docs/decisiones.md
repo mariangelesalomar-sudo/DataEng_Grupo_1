@@ -217,9 +217,31 @@ Se evalúan sobre las filas válidas y se guardan en `silver.dq_results` (mismo 
 
 ---
 
+## F1 · Vuelos (Bronze)
+
+### D19. Bronze de vuelos: los CSV tal cual, reemplazo completo y registro de errores
+
+- **Qué:** `src/tpi_vuelos/flights/bronze.py` (tarea `jobs/bronze_flights.py`) reemplaza al notebook `Notebooks/Exploracion_bronze.ipynb` y genera **las mismas tablas con las mismas columnas**: `bronze.airlines`, `bronze.airports` y `bronze.flights`, con las columnas del CSV como texto más el linaje (`_source = F1-kaggle-2015-flights`, `_source_file` = ruta en el volumen, `_batch_id`, `_ingested_at`). Silver y `weather_airports` las leen sin cambios. Lo único distinto es `_batch_id`: ahora es el `{{job.run_id}}` del Job (o `manual-…`), igual que en el clima.
+- **Re-ejecución:** cada tabla se **reemplaza completa**. Los archivos son estáticos y no tienen un rango de fechas que convenga cargar por partes; MERGE no aporta nada (no hay altas parciales) y costaría más. Correrla dos veces da el mismo resultado.
+- **Encabezado:** se compara con el esperado (el contrato con silver, en el código). Si falta, sobra o cambia de orden una columna, el archivo **no se carga** y su tabla queda como estaba. No se infiere el esquema: se lee con un esquema fijo, todo texto.
+- **Errores en `bronze.ingestion_errors`** (la misma tabla del clima; el esquema y la escritura pasaron a `src/tpi_vuelos/bronze/errors.py`, común a las dos fuentes):
+
+  | `error_type` | Cuándo | Qué pasa con la tabla |
+  |---|---|---|
+  | `file_unreadable` | el archivo no existe o no se puede leer | no se toca |
+  | `unexpected_header` | el encabezado no coincide | no se toca |
+  | `malformed_row` | una fila con otra cantidad de campos (modo `PERMISSIVE` de Spark); el `payload` lleva la línea cruda | se carga sin esa fila, si no se supera el umbral |
+  | `too_many_bad_rows` | más filas mal formadas que `flights.max_bad_rows` | no se toca |
+
+  Si algún archivo no se cargó, la tarea **termina en error** para que el Job lo muestre y se pueda hacer una repair run.
+- **Umbral `max_bad_rows` (config, por defecto 0):** con 0, una sola fila mal formada frena la carga de ese archivo. Alternativas: (a) cargar siempre las filas buenas y fallar igual, que deja el Job siempre en rojo si el archivo trae un defecto permanente; (b) ignorar las filas malas en silencio, que la consigna no permite. El umbral permite decidir, con el error ya registrado, tolerar unas pocas filas sin tocar el código (`--max-bad-rows`). Cuando se supera, **no se reemplaza** una tabla buena por una incompleta.
+- **Detalle de Spark:** si una consulta sobre el CSV usa solo algunas columnas, Spark lee solo esas y **no detecta** las filas con campos de más o de menos. Por eso las filas malas se registran con la fila completa interpretada (lo que obliga a leer todas las columnas) y se cuentan después, desde `ingestion_errors`. Lo cubre `tests/test_flights_bronze_spark.py`.
+- **Comentarios en Unity Catalog:** de tabla (con la cita de la fuente) y de cada columna.
+
+---
+
 ## Pendiente
 
 - Cruce de clima con vuelos en Gold (aeropuerto de origen + hora de salida redondeada hacia abajo), con `silver.flights.scheduled_departure_hour_local = silver.weather_hourly.weather_ts_local`.
-- Bronze de vuelos como módulo, con el registro de errores de ingesta (hoy es `Notebooks/Exploracion_bronze.ipynb`).
 - Categorías de clima para Gold (lluvia, nieve, viento fuerte).
 - Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.
