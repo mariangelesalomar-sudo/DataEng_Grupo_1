@@ -16,7 +16,7 @@ Materia: Data Engineering (Austral, MEDGC).
 
 | Parte | Estado | Tablas |
 |---|---|---|
-| Bronze vuelos (F1) | ✅ cargado (notebook `Notebooks/Exploracion_bronze.ipynb`) | `bronze.flights`, `bronze.airlines`, `bronze.airports` |
+| Bronze vuelos (F1) | ✅ cargado con el notebook `Notebooks/Exploracion_bronze.ipynb`; 🧪 pasado a módulo (`jobs/bronze_flights.py`, D19), falta correrlo en Databricks | `bronze.flights`, `bronze.airlines`, `bronze.airports`, `bronze.ingestion_errors` |
 | Clima: aeropuertos | ✅ ranking de 322 aeropuertos; la consigna usa el top 50 (`rank <= 50`) | `silver.weather_airports` |
 | Bronze clima (F2) | ✅ 2015 completo, 0 errores | `bronze.weather_raw` (3.864 filas) |
 | Silver clima | ✅ 2015 completo, 10 controles de calidad OK | `silver.weather_hourly` (2.820.414 filas), `silver.dq_results` |
@@ -28,7 +28,7 @@ Materia: Data Engineering (Austral, MEDGC).
 
 ### Próximos pasos
 
-1. **Silver de vuelos en Databricks:** `python jobs/silver_flights.py --dry-run` y después sin `--dry-run`. Bronze de vuelos como módulo, con registro de errores.
+1. **Silver de vuelos en Databricks:** `python jobs/silver_flights.py --dry-run` y después sin `--dry-run`. Bronze de vuelos: `python jobs/bronze_flights.py --dry-run` y después sin `--dry-run`.
 2. **Categorías de clima** sobre `silver.weather_hourly` (lluvia, nieve, viento fuerte, helada). No dependen de los vuelos.
 3. **Cruce vuelos + clima** en Gold, solo para los **50 aeropuertos de origen con más vuelos** (consigna). Los demás vuelos quedan con el clima en nulo. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00): `flights.scheduled_departure_hour_local = weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
 4. **Gold A** (modelo estrella y 3 consultas SQL) y **Gold B** (dataset de entrenamiento con partición temporal).
@@ -47,7 +47,8 @@ src/tpi_vuelos/         paquete Python
   bronze/lineage.py     columnas de linaje comunes (_source, _source_file, _batch_id, _ingested_at)
   quality.py            controles de calidad comunes (error frena, warn registra) -> silver.dq_results
   weather/              lógica del clima: open_meteo.py (API), airports.py, bronze.py, silver.py
-  flights/              lógica de los vuelos: silver.py (tipos, clave, octubre, cuarentena)
+  bronze/errors.py      registro de errores de ingesta común (bronze.ingestion_errors)
+  flights/              lógica de los vuelos: bronze.py (CSV tal cual + errores), silver.py (tipos, clave, octubre, cuarentena)
   tasks/                tareas con argumentos (lo que corre el Job)
 jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
 tests/                  tests unitarios (pytest), corren sin Databricks
@@ -84,6 +85,20 @@ export PYTHONIOENCODING=utf-8   # para que se vean bien los acentos en Windows
 Permisos: para crear tablas hace falta `CREATE TABLE` sobre el catálogo; para leerlas, `SELECT`. Los da la dueña del catálogo (Mariangeles).
 
 > ⚠️ **Crédito limitado (Azure, USD 100).** Antes de cargar algo, correr con `--dry-run` cuando la tarea lo tenga. No dejar clusters ni SQL Warehouses prendidos: usar el más chico y con apagado automático.
+
+---
+
+## Vuelos: bronze
+
+Copia `airlines.csv`, `airports.csv` y `flights.csv` del volumen `/Volumes/vuelos_grupo_1/bronze/flights_raw` a bronze, todo como texto y con linaje. Cada tabla se reemplaza completa: se puede volver a correr sin duplicar.
+
+```bash
+python jobs/bronze_flights.py --dry-run     # revisa que los archivos existan y su encabezado; no escribe
+python jobs/bronze_flights.py               # carga las 3 tablas
+```
+
+- Lo que no se puede ingestar (archivo faltante, encabezado distinto, filas mal formadas) queda en `bronze.ingestion_errors` y la tarea termina en error.
+- `--max-bad-rows N` tolera hasta N filas mal formadas por archivo (por defecto 0, de `config/base.toml`). Ver D19.
 
 ---
 

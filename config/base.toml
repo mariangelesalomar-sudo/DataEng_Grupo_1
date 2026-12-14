@@ -45,6 +45,15 @@ flush_every_requests = 5
 bronze_table = "flights"                 # bronze: flights.csv tal cual
 bronze_airlines_table = "airlines"       # bronze: airlines.csv (control: la aerolínea existe)
 bronze_airports_table = "airports"       # bronze: airports.csv (control: el aeropuerto existe)
+# Bronze: los CSV de Kaggle subidos al volumen /Volumes/<catálogo>/<bronze_schema>/<raw_volume>
+raw_volume = "flights_raw"
+flights_file = "flights.csv"
+airlines_file = "airlines.csv"
+airports_file = "airports.csv"
+errors_table = "ingestion_errors"        # bronze: lo que no se pudo ingestar y por qué (común con el clima)
+# Filas mal formadas toleradas por archivo: se registran y se carga el resto. Si hay más, el
+# archivo no se carga y la tarea termina en error (ver D19 en docs/decisiones.md).
+max_bad_rows = 0
 silver_table = "flights"                 # silver: un vuelo programado por fila
 quarantine_table = "flights_quarantine"  # silver: filas que no pasan las reglas, con el motivo
 code_map_table = "airport_code_map"      # silver: traducción de códigos BTS (octubre) a IATA

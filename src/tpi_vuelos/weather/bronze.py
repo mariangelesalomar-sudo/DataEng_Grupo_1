@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from ..bronze.errors import ERROR_COLUMNS, ERRORS_SCHEMA, append_errors  # noqa: F401 (se re-exportan)
 from .open_meteo import Airport, build_query_params, pair_with_airports, request_weight
 
 F2_SOURCE = "F2-open-meteo-archive-era5"
@@ -39,14 +40,6 @@ RAW_SCHEMA = (
     "response_json string, _source string, _source_file string, _batch_id string, "
     "_ingested_at timestamp"
 )
-ERROR_COLUMNS = (
-    "source", "target_table", "error_type", "error_message", "payload", "_batch_id", "_ingested_at",
-)
-ERRORS_SCHEMA = (
-    "source string, target_table string, error_type string, error_message string, "
-    "payload string, _batch_id string, _ingested_at timestamp"
-)
-
 RAW_TABLE_COMMENT = (
     "Bronze F2: clima horario de Open-Meteo (reanálisis ERA5), tal como lo devuelve la API. "
     "Una fila por aeropuerto y mes; response_json es el bloque de ese aeropuerto sin modificar. "
@@ -229,12 +222,6 @@ def merge_raw(spark: Any, rows: Sequence[tuple], table: str) -> None:
         WHEN NOT MATCHED THEN INSERT *
         """
     )
-
-
-def append_errors(spark: Any, rows: Sequence[tuple], table: str) -> None:
-    """El registro de errores es historial: se agrega, no se reemplaza."""
-    if rows:
-        spark.createDataFrame(list(rows), ERRORS_SCHEMA).write.format("delta").mode("append").saveAsTable(table)
 
 
 def _sql_string(text: str) -> str:
