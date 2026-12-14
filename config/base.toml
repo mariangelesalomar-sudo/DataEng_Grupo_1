@@ -16,7 +16,7 @@ end_date = "2015-12-31"
 # F2: Open-Meteo, archivo histórico ERA5 (uso no comercial, sin API key)
 base_url = "https://archive-api.open-meteo.com/v1/archive"
 # Cantidad de aeropuertos de origen con clima: un número (los N con más vuelos) o "all"
-# (todos los que tengan coordenadas). La consigna pide al menos 50.
+# (todos los que tengan coordenadas). La consigna pide solo los 50 de origen con más vuelos.
 top_n_origin_airports = 50
 hourly_variables = ["temperature_2m", "precipitation", "snowfall", "wind_speed_10m", "wind_gusts_10m", "cloud_cover"]
 timezone = "auto"

@@ -17,7 +17,7 @@ Materia: Data Engineering (Austral, MEDGC).
 | Parte | Estado | Tablas |
 |---|---|---|
 | Bronze vuelos (F1) | ✅ cargado (notebook `Notebooks/Exploracion_bronze.ipynb`) | `bronze.flights`, `bronze.airlines`, `bronze.airports` |
-| Clima: aeropuertos | ✅ 322 aeropuertos | `silver.weather_airports` |
+| Clima: aeropuertos | ✅ ranking de 322 aeropuertos; la consigna usa el top 50 (`rank <= 50`) | `silver.weather_airports` |
 | Bronze clima (F2) | ✅ 2015 completo, 0 errores | `bronze.weather_raw` (3.864 filas) |
 | Silver clima | ✅ 2015 completo, 10 controles de calidad OK | `silver.weather_hourly` (2.820.414 filas), `silver.dq_results` |
 | Silver vuelos | ⏳ en curso | `silver.flights` |
@@ -30,7 +30,7 @@ Materia: Data Engineering (Austral, MEDGC).
 
 1. **Silver de vuelos** (`silver.flights`): tipos, fecha y hora de salida armadas, claves.
 2. **Categorías de clima** sobre `silver.weather_hourly` (lluvia, nieve, viento fuerte, helada). No dependen de los vuelos.
-3. **Cruce vuelos + clima** en Gold. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00), con `weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
+3. **Cruce vuelos + clima** en Gold, solo para los **50 aeropuertos de origen con más vuelos** (consigna). Los demás vuelos quedan con el clima en nulo. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00), con `weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
 4. **Gold A** (modelo estrella y 3 consultas SQL) y **Gold B** (dataset de entrenamiento con partición temporal).
 5. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada.
 6. **Octubre:** sus vuelos traen códigos numéricos del BTS en vez de IATA. Por ahora quedan afuera del cruce (ver D10 en decisiones).
@@ -91,8 +91,8 @@ Los tres pasos se pueden volver a correr sin duplicar datos.
 
 ```bash
 # 1) Aeropuertos con clima -> silver.weather_airports
-python jobs/weather_airports.py --top-n all --dry-run    # muestra la lista, no escribe
-python jobs/weather_airports.py --top-n all
+python jobs/weather_airports.py --dry-run               # top 50 (consigna): muestra la lista, no escribe
+python jobs/weather_airports.py                         # top 50; con --top-n all, todos (así se cargó 2015)
 
 # 2) Descarga de la API -> bronze.weather_raw (saltea lo ya cargado)
 python jobs/bronze_weather.py --start-date 2015-01-01 --end-date 2015-04-30 --dry-run   # llamadas y peso
