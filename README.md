@@ -1,0 +1,143 @@
+# TPI Vuelos Domésticos · Grupo 1
+
+Pipeline **Medallion** (Bronze → Silver → Gold) en **Azure Databricks** sobre los vuelos domésticos de EE.UU. de 2015, enriquecidos con el clima por hora de cada aeropuerto.
+Materia: Data Engineering (Austral, MEDGC).
+
+- **Catálogo:** `vuelos_grupo_1` (esquemas `bronze`, `silver`, `gold`)
+- **Fuentes:**
+  - F1: vuelos de Kaggle 2015 (`flights.csv`, `airlines.csv`, `airports.csv`)
+  - F2: clima de [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api), archivo histórico ERA5
+  - F3 (opcional): feriados de Nager.Date
+- **Decisiones de diseño y su justificación:** [docs/decisiones.md](docs/decisiones.md)
+
+---
+
+## Estado
+
+| Parte | Estado | Tablas |
+|---|---|---|
+| Bronze vuelos (F1) | ✅ cargado (notebook `Notebooks/Exploracion_bronze.ipynb`) | `bronze.flights`, `bronze.airlines`, `bronze.airports` |
+| Clima: aeropuertos | ✅ 322 aeropuertos | `silver.weather_airports` |
+| Bronze clima (F2) | ✅ 2015 completo, 0 errores | `bronze.weather_raw` (3.864 filas) |
+| Silver clima | ✅ 2015 completo, 10 controles de calidad OK | `silver.weather_hourly` (2.820.414 filas), `silver.dq_results` |
+| Silver vuelos | ⏳ en curso | `silver.flights` |
+| Gold A (estrella + 3 consultas) | ⏳ pendiente | `gold.fact_flights`, `gold.dim_*` |
+| Gold B (dataset de ML) | ⏳ pendiente | `gold.ml_flight_delay_training` |
+| Lakeflow Job desde el repo | ⏳ pendiente | — |
+| Dashboard | ⏳ a decidir (Databricks AI/BI o Power BI) | — |
+
+### Próximos pasos
+
+1. **Silver de vuelos** (`silver.flights`): tipos, fecha y hora de salida armadas, claves.
+2. **Categorías de clima** sobre `silver.weather_hourly` (lluvia, nieve, viento fuerte, helada). No dependen de los vuelos.
+3. **Cruce vuelos + clima** en Gold. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00), con `weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
+4. **Gold A** (modelo estrella y 3 consultas SQL) y **Gold B** (dataset de entrenamiento con partición temporal).
+5. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada.
+6. **Octubre:** sus vuelos traen códigos numéricos del BTS en vez de IATA. Por ahora quedan afuera del cruce (ver D10 en decisiones).
+
+---
+
+## Estructura del repo
+
+```
+config/base.toml        parámetros (catálogo, fechas, API, límites, tablas); nada de esto va en el código
+src/tpi_vuelos/         paquete Python
+  config.py             carga de config con overrides por parámetro
+  spark.py              sesión Spark (Databricks Connect en local, la del cluster en el Job)
+  bronze/lineage.py     columnas de linaje comunes (_source, _source_file, _batch_id, _ingested_at)
+  weather/              lógica del clima: open_meteo.py (API), airports.py, bronze.py, silver.py
+  tasks/                tareas con argumentos (lo que corre el Job)
+jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
+tests/                  tests unitarios (pytest), corren sin Databricks
+docs/decisiones.md      decisiones de diseño, base del informe
+Notebooks/              exploración
+```
+
+---
+
+## Preparar la compu
+
+Requisitos: Python 3.11 o más, VS Code con la **extensión de Databricks** conectada al workspace del grupo.
+
+```bash
+# desde la carpeta del repo
+pip install -e ".[dev,connect]"
+```
+
+### Correr tareas desde la compu (Databricks Connect)
+
+Las tareas corren en el cómputo **serverless** del workspace usando tu usuario. Hacen falta dos cosas en la terminal:
+
+1. El `databricks.exe` de la extensión de VS Code en el PATH, porque la autenticación usa el CLI de Databricks.
+2. La variable `DATABRICKS_SERVERLESS_COMPUTE_ID=auto`.
+
+En Git Bash (ajustar la versión de la extensión a la que tengas instalada):
+
+```bash
+export PATH="$HOME/.vscode/extensions/databricks.databricks-<versión>-win32-x64/bin:$PATH"
+export DATABRICKS_SERVERLESS_COMPUTE_ID=auto
+export PYTHONIOENCODING=utf-8   # para que se vean bien los acentos en Windows
+```
+
+Permisos: para crear tablas hace falta `CREATE TABLE` sobre el catálogo; para leerlas, `SELECT`. Los da la dueña del catálogo (Mariangeles).
+
+> ⚠️ **Crédito limitado (Azure, USD 100).** Antes de cargar algo, correr con `--dry-run` cuando la tarea lo tenga. No dejar clusters ni SQL Warehouses prendidos: usar el más chico y con apagado automático.
+
+---
+
+## Clima: cómo correr cada paso
+
+Los tres pasos se pueden volver a correr sin duplicar datos.
+
+```bash
+# 1) Aeropuertos con clima -> silver.weather_airports
+python jobs/weather_airports.py --top-n all --dry-run    # muestra la lista, no escribe
+python jobs/weather_airports.py --top-n all
+
+# 2) Descarga de la API -> bronze.weather_raw (saltea lo ya cargado)
+python jobs/bronze_weather.py --start-date 2015-01-01 --end-date 2015-04-30 --dry-run   # llamadas y peso
+python jobs/bronze_weather.py --start-date 2015-01-01 --end-date 2015-04-30
+
+# 3) Una fila por aeropuerto y hora local -> silver.weather_hourly (reemplaza el rango)
+python jobs/silver_weather.py --start-date 2015-01-01 --end-date 2015-12-31
+```
+
+- **Límites de Open-Meteo:** 5.000 de peso por hora y 10.000 por día. 2015 completo para 322 aeropuertos se cargó en **3 tandas de 4 meses**, separadas por al menos 1 hora. La tarea se niega a correr si el plan supera el presupuesto diario.
+- **Volver a pedir algo ya cargado:** `--force-reload`.
+- **Parámetros comunes:** `--catalog` (por defecto, el de `config/base.toml`) y `--batch-id` (en el Job: `{{job.run_id}}`).
+- **Ayuda de cada tarea:** `python jobs/<tarea>.py --help`.
+
+### Columnas de `silver.weather_hourly`
+
+| Columna | Qué es |
+|---|---|
+| `iata_code` | aeropuerto (clave junto con `weather_ts_local`) |
+| `weather_ts_local` | hora del **reloj local** (con horario de verano): **usar esta para cruzar con vuelos** |
+| `weather_date`, `weather_hour` | fecha y hora (0–23) locales, cómodas para joins y filtros |
+| `weather_ts_utc` | la misma hora en UTC |
+| `timezone` | zona horaria IANA del aeropuerto |
+| `temperature_2m` | °C, instantánea |
+| `precipitation` | mm acumulados en la **hora anterior** |
+| `snowfall` | cm acumulados en la **hora anterior** |
+| `wind_speed_10m` | km/h, instantáneo |
+| `wind_gusts_10m` | km/h, máximo de la **hora anterior** |
+| `cloud_cover` | %, instantánea |
+
+---
+
+## Tests
+
+```bash
+python -m pytest
+```
+
+Prueban la lógica sin conectarse a Databricks ni a la API: config, armado de llamadas y pesos, límites, selección de aeropuertos, conversión de horas (incluidos los cambios de horario de verano) y estructura del SQL de Silver.
+
+---
+
+## Cómo trabajamos
+
+- **Una rama por tarea**, creada desde `main` (`feature/...`, `docs/...`), y **pull request** a `main`.
+- Antes de empezar: `git switch main` y `git pull`.
+- Config en `config/base.toml`, nunca valores fijos en el código.
+- Cada decisión nueva se anota en [docs/decisiones.md](docs/decisiones.md).
