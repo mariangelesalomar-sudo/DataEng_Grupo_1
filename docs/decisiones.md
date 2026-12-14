@@ -122,6 +122,7 @@ Cada corrida de Silver evalúa estos controles y guarda el resultado en `silver.
 
 - **Problema:** en `flights.csv`, los vuelos de **octubre 2015** traen los aeropuertos con **códigos numéricos del BTS** en lugar de IATA (306 códigos de origen, 486.165 vuelos).
 - **Decisión:** por ahora se dejan afuera del cálculo de aeropuertos. El clima de octubre **sí está cargado** para los 322 aeropuertos, así que si más adelante se traducen los códigos (tabla de equivalencias del BTS), esos vuelos se pueden cruzar sin volver a llamar a la API.
+- **Actualización:** Silver de vuelos traduce los códigos (ver **D15**). Octubre entra al cruce con el clima como cualquier otro mes. El ranking de aeropuertos se puede recalcular sobre `silver.flights`, aunque el top 50 no debería cambiar.
 
 ### D11. Configuración separada del código
 
@@ -135,8 +136,90 @@ Como todo está parametrizado por fechas, la parte de clima sirve para cualquier
 
 ---
 
+## F1 · Vuelos (Silver)
+
+### Resumen de lo construido
+
+| Capa | Tabla | Grano | Filas (2015) |
+|---|---|---|---|
+| Silver | `silver.flights` | un vuelo programado | 5.817.981 |
+| Silver | `silver.flights_quarantine` | un vuelo que no pasó las reglas, con el motivo | 1.098 |
+| Silver | `silver.airport_code_map` | un código BTS de octubre y su traducción | 307 |
+| Silver | `silver.dq_results` | un control de calidad × una corrida | — |
+
+Las cifras salen de ejecutar la transformación sobre los 5.819.079 vuelos reales con Spark local, antes de correrla en Databricks.
+Código en `src/tpi_vuelos/flights/silver.py`, tarea en `src/tpi_vuelos/tasks/silver_flights.py`, parámetros en `config/base.toml` (`[flights]`).
+
+### D13. Grano y clave de `silver.flights`
+
+- **Grano:** un vuelo programado de 2015, **incluidos los cancelados y desviados**. Gold A los necesita: la consigna pide que `fact_flights` los incluya. Gold B los excluye después.
+- **Clave de negocio:** fecha, aerolínea, número de vuelo, aeropuerto de origen y salida programada. Un mismo número de vuelo puede salir más de una vez por día (escalas o vuelos de ida y vuelta), por eso entran el origen y la hora.
+- **`flight_id`:** clave subrogada determinística (`xxhash64` de la clave de negocio). Re-procesar da el mismo id, así Gold no pierde la referencia.
+- **Alternativa descartada:** un id secuencial (`monotonically_increasing_id`). Cambia en cada corrida y rompe la re-ejecución sin duplicar.
+
+### D14. Hora de salida programada para el cruce con el clima
+
+- **Dato de origen:** `SCHEDULED_DEPARTURE` es HHMM en hora del **reloj** del aeropuerto de origen, sin ceros a la izquierda (`5` = 00:05).
+- **Decisión:** `scheduled_departure_local` = fecha + hora (`TIMESTAMP_NTZ`, sin zona horaria, igual que `weather_ts_local`). `scheduled_departure_hour_local` la redondea **hacia abajo** a la hora: es la clave de unión con `silver.weather_hourly.weather_ts_local` (D2 y D7).
+- **2400:** si aparece, es la medianoche del día siguiente. En 2015 no hay ninguno, pero el código lo contempla y tiene test.
+- **Validación:** la conversión de Spark se prueba con un Spark local sobre casos conocidos (`tests/test_flights_silver_spark.py`) y contra la versión de referencia en Python (`scheduled_departure_local`).
+
+### D15. Octubre: traducción de los códigos BTS a IATA
+
+- **Problema:** en octubre de 2015, `flights.csv` trae los aeropuertos como códigos numéricos del BTS (307 códigos, 486.165 vuelos). Sin traducirlos, Gold A pierde un mes entero y la partición de validación de Gold B queda casi vacía.
+- **Decisión:** inferir la traducción **con los mismos datos**. Un vuelo regular se repite mes a mes con la misma **aerolínea, número de vuelo, hora de salida programada y distancia**. Para cada firma de vuelo se toma el par (origen, destino) IATA de septiembre y noviembre, y cada código BTS de octubre "vota" por el IATA que le corresponde.
+- **Reglas para aceptar una traducción** (`config/base.toml`):
+  - al menos **5 vuelos** de evidencia;
+  - al menos **90 %** de los votos coinciden en el mismo IATA;
+  - el IATA no puede quedar asignado a **dos códigos BTS** distintos. Si pasa, ninguno se traduce: preferimos no traducir antes que traducir mal.
+- **Resultado 2015:**
+  - **300 de 307 códigos traducidos**. El menor acuerdo entre los traducidos es 99 %, y ningún IATA quedó repetido.
+  - **485.068 de 486.165 vuelos de octubre recuperados (99,8 %)**.
+  - 7 códigos sin ningún vuelo equivalente en la referencia: 1.097 vuelos que van a cuarentena (`untranslated_airport_code`).
+- **Trazabilidad:** `silver.airport_code_map` guarda cada código con su traducción, su estado y la evidencia (vuelos que lo respaldan y porcentaje de acuerdo). `origin_airport_raw` y `destination_airport_raw` conservan el código original, y `airport_codes_translated` marca las filas traducidas.
+- **Alternativas descartadas:**
+  - *Dejar octubre afuera:* pierde el 8 % de los vuelos y un mes completo del análisis.
+  - *Tabla oficial de equivalencias del BTS (`L_AIRPORT_ID`):* sería una cuarta fuente externa, con su propia descarga y licencia. La inferencia usa solo F1 y queda verificada con números.
+
+### D16. Clave repetida: un solo caso en 2015
+
+- **Problema:** el AA 803 del 29/8/2015 (St. Thomas → San Juan, 14:35) aparece dos veces con la misma clave: una cancelada y otra operada.
+- **Decisión:** se conserva el vuelo **no cancelado** (y, a igualdad, el no desviado). El otro va a `silver.flights_quarantine` como `duplicate_key`. La regla es general y determinística, no un parche para este caso.
+- **Por qué:** el vuelo operado tiene horarios y demora reales; el cancelado probablemente es un registro previo del mismo vuelo.
+
+### D17. Cuarentena en vez de descartar
+
+- Las filas que no se pueden usar **no se borran**: van a `silver.flights_quarantine` con el motivo en `_quarantine_reason`. Los motivos posibles son `invalid_date`, `missing_airline`, `missing_flight_number`, `invalid_scheduled_departure`, `untranslated_airport_code` y `duplicate_key`.
+- **Por qué:** Gold B tiene que informar cuántas filas entran y cuántas se excluyen, y por qué. La cuarentena es la primera parte de ese registro. Además, si cambia una regla, se puede revisar qué quedó afuera.
+- **Resultado 2015:** 1.098 filas (1.097 por códigos sin traducir y 1 duplicada).
+
+### D18. Controles de calidad de vuelos
+
+Se evalúan sobre las filas válidas y se guardan en `silver.dq_results` (mismo formato que el clima, D9). La lógica común está en `src/tpi_vuelos/quality.py` y la comparten el clima y los vuelos.
+
+| Control | Severidad | Resultado 2015 |
+|---|---|---|
+| Clave única | error | 0 |
+| La aerolínea existe en `airlines.csv` | error | 0 |
+| Distancia positiva | error | 0 |
+| Salida programada presente | error | 0 |
+| Origen existe en `airports.csv` | warn | 0 |
+| Destino existe en `airports.csv` | warn | 0 |
+| Día de la semana coherente con la fecha | warn | 0 |
+| Duración programada positiva | warn | 6 (sin dato) |
+| Vuelo completado con demora de llegada | warn | 0 |
+| Cancelado sin hora de llegada | warn | 0 |
+| Matrícula del avión presente | warn | 14.720 (sin dato) |
+| Filas en cuarentena | warn | 1.098 |
+
+- La demora de llegada falta en 105.071 vuelos: son exactamente los cancelados (89.884) más los desviados (15.187). Por eso `is_arrival_delayed_15` es nulo para ellos.
+- Las columnas de operación real, estado final y causas de demora se conservan en silver porque Gold A las necesita. **No pueden ser predictoras en Gold B**: describen lo que pasó después de la salida programada.
+
+---
+
 ## Pendiente
 
-- Cruce de clima con vuelos en Gold (aeropuerto de origen + hora de salida redondeada hacia abajo) cuando exista `silver.flights`.
+- Cruce de clima con vuelos en Gold (aeropuerto de origen + hora de salida redondeada hacia abajo), con `silver.flights.scheduled_departure_hour_local = silver.weather_hourly.weather_ts_local`.
+- Bronze de vuelos como módulo, con el registro de errores de ingesta (hoy es `Notebooks/Exploracion_bronze.ipynb`).
 - Categorías de clima para Gold (lluvia, nieve, viento fuerte).
 - Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.

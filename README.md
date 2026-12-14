@@ -20,7 +20,7 @@ Materia: Data Engineering (Austral, MEDGC).
 | Clima: aeropuertos | ✅ ranking de 322 aeropuertos; la consigna usa el top 50 (`rank <= 50`) | `silver.weather_airports` |
 | Bronze clima (F2) | ✅ 2015 completo, 0 errores | `bronze.weather_raw` (3.864 filas) |
 | Silver clima | ✅ 2015 completo, 10 controles de calidad OK | `silver.weather_hourly` (2.820.414 filas), `silver.dq_results` |
-| Silver vuelos | ⏳ en curso | `silver.flights` |
+| Silver vuelos | 🧪 código y tests listos, probado con Spark local sobre 2015 completo; falta correrlo en Databricks | `silver.flights` (5.817.981), `silver.flights_quarantine` (1.098), `silver.airport_code_map` (307) |
 | Gold A (estrella + 3 consultas) | ⏳ pendiente | `gold.fact_flights`, `gold.dim_*` |
 | Gold B (dataset de ML) | ⏳ pendiente | `gold.ml_flight_delay_training` |
 | Lakeflow Job desde el repo | ⏳ pendiente | — |
@@ -28,12 +28,12 @@ Materia: Data Engineering (Austral, MEDGC).
 
 ### Próximos pasos
 
-1. **Silver de vuelos** (`silver.flights`): tipos, fecha y hora de salida armadas, claves.
+1. **Silver de vuelos en Databricks:** `python jobs/silver_flights.py --dry-run` y después sin `--dry-run`. Bronze de vuelos como módulo, con registro de errores.
 2. **Categorías de clima** sobre `silver.weather_hourly` (lluvia, nieve, viento fuerte, helada). No dependen de los vuelos.
-3. **Cruce vuelos + clima** en Gold, solo para los **50 aeropuertos de origen con más vuelos** (consigna). Los demás vuelos quedan con el clima en nulo. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00), con `weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
+3. **Cruce vuelos + clima** en Gold, solo para los **50 aeropuertos de origen con más vuelos** (consigna). Los demás vuelos quedan con el clima en nulo. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00): `flights.scheduled_departure_hour_local = weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
 4. **Gold A** (modelo estrella y 3 consultas SQL) y **Gold B** (dataset de entrenamiento con partición temporal).
 5. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada.
-6. **Octubre:** sus vuelos traen códigos numéricos del BTS en vez de IATA. Por ahora quedan afuera del cruce (ver D10 en decisiones).
+6. **Octubre:** sus vuelos traen códigos numéricos del BTS en vez de IATA. Silver de vuelos los traduce: 300 de 307 códigos, 99,8 % de los vuelos (ver D15 en decisiones).
 
 ---
 
@@ -45,7 +45,9 @@ src/tpi_vuelos/         paquete Python
   config.py             carga de config con overrides por parámetro
   spark.py              sesión Spark (Databricks Connect en local, la del cluster en el Job)
   bronze/lineage.py     columnas de linaje comunes (_source, _source_file, _batch_id, _ingested_at)
+  quality.py            controles de calidad comunes (error frena, warn registra) -> silver.dq_results
   weather/              lógica del clima: open_meteo.py (API), airports.py, bronze.py, silver.py
+  flights/              lógica de los vuelos: silver.py (tipos, clave, octubre, cuarentena)
   tasks/                tareas con argumentos (lo que corre el Job)
 jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
 tests/                  tests unitarios (pytest), corren sin Databricks
