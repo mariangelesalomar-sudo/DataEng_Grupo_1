@@ -9,6 +9,23 @@ Materia: Data Engineering (Austral, MEDGC).
   - F2: clima de [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api), archivo histórico ERA5
   - F3 (opcional): feriados de Nager.Date
 - **Decisiones de diseño y su justificación:** [docs/decisiones.md](docs/decisiones.md)
+- **Arquitectura e infraestructura** (Azure, Unity Catalog, flujo por capas, del repo al Job): [docs/arquitectura.md](docs/arquitectura.md)
+
+---
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  F["Fuentes<br/>Kaggle CSV · Open-Meteo"] --> B["bronze<br/>copia fiel + linaje"]
+  B --> S["silver<br/>tipado, claves, calidad"]
+  S --> GA["Gold A<br/>modelo estrella"]
+  S --> GB["Gold B<br/>dataset de ML"]
+  R["GitHub<br/>este repo"] -. "código" .-> J["Lakeflow Job"]
+  J -. "ejecuta" .-> B & S & GA & GB
+```
+
+Todo vive en un único Resource Group de Azure: el workspace de Databricks, una Storage Account ADLS Gen2 y la External Location de Unity Catalog donde se guarda el catálogo `vuelos_grupo_1`. Detalle, guía de infraestructura y evidencias: [docs/arquitectura.md](docs/arquitectura.md).
 
 ---
 
@@ -53,6 +70,7 @@ src/tpi_vuelos/         paquete Python
 jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
 tests/                  tests unitarios (pytest), corren sin Databricks
 docs/decisiones.md      decisiones de diseño, base del informe
+docs/arquitectura.md    arquitectura, infraestructura de Azure y evidencias
 Notebooks/              exploración
 ```
 
