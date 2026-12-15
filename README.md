@@ -33,24 +33,23 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 
 | Parte | Estado | Tablas |
 |---|---|---|
-| Bronze vuelos (F1) | ✅ cargado con el notebook `Notebooks/Exploracion_bronze.ipynb`; 🧪 pasado a módulo (`jobs/bronze_flights.py`, D19), falta correrlo en Databricks | `bronze.flights`, `bronze.airlines`, `bronze.airports`, `bronze.ingestion_errors` |
+| Bronze vuelos (F1) | ✅ cargado con `jobs/bronze_flights.py` (D19): 14 aerolíneas, 322 aeropuertos, 5.819.079 vuelos | `bronze.flights`, `bronze.airlines`, `bronze.airports`, `bronze.ingestion_errors` |
 | Clima: aeropuertos | ✅ ranking de 322 aeropuertos; la consigna usa el top 50 (`rank <= 50`) | `silver.weather_airports` |
 | Bronze clima (F2) | ✅ 2015 completo, 0 errores | `bronze.weather_raw` (3.864 filas) |
 | Silver clima | ✅ 2015 completo, 10 controles de calidad OK | `silver.weather_hourly` (2.820.414 filas), `silver.dq_results` |
-| Silver vuelos | 🧪 código y tests listos, probado con Spark local sobre 2015 completo; falta correrlo en Databricks | `silver.flights` (5.817.981), `silver.flights_quarantine` (1.098), `silver.airport_code_map` (307) |
-| Gold A (estrella + 3 consultas) | ⏳ pendiente | `gold.fact_flights`, `gold.dim_*` |
+| Silver vuelos | ✅ 2015 completo en Databricks, controles bloqueantes en 0 | `silver.flights` (5.817.981), `silver.flights_quarantine` (1.098), `silver.airport_code_map` (307) |
+| Silver referencia (aerolíneas y aeropuertos) | 🧪 código y tests listos (D20); falta correrlo en Databricks | `silver.airlines`, `silver.airports` |
+| Gold A (estrella + 3 consultas) | 🧪 código y tests listos, probado con Spark local sobre 2015 completo (D21 a D25); falta correrlo en Databricks | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
 | Gold B (dataset de ML) | ⏳ pendiente | `gold.ml_flight_delay_training` |
 | Lakeflow Job desde el repo | ⏳ pendiente | — |
 | Dashboard | ⏳ a decidir (Databricks AI/BI o Power BI) | — |
 
 ### Próximos pasos
 
-1. **Silver de vuelos en Databricks:** `python jobs/silver_flights.py --dry-run` y después sin `--dry-run`. Bronze de vuelos: `python jobs/bronze_flights.py --dry-run` y después sin `--dry-run`.
-2. **Categorías de clima** sobre `silver.weather_hourly` (lluvia, nieve, viento fuerte, helada). No dependen de los vuelos.
-3. **Cruce vuelos + clima** en Gold, solo para los **50 aeropuertos de origen con más vuelos** (consigna). Los demás vuelos quedan con el clima en nulo. Cada vuelo toma el clima de su **aeropuerto de origen** a su **hora de salida programada redondeada hacia abajo**, en hora local (14:35 → 14:00): `flights.scheduled_departure_hour_local = weather_hourly.weather_ts_local`. Así no se usa información posterior a la salida (sin leakage).
-4. **Gold A** (modelo estrella y 3 consultas SQL) y **Gold B** (dataset de entrenamiento con partición temporal).
-5. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada.
-6. **Octubre:** sus vuelos traen códigos numéricos del BTS en vez de IATA. Silver de vuelos los traduce: 300 de 307 códigos, 99,8 % de los vuelos (ver D15 en decisiones).
+1. **Infraestructura:** el catálogo hoy guarda en el almacenamiento por defecto de Databricks. Falta crear la ADLS Gen2 y la External Location en el Resource Group del workspace y mudar el catálogo (ver [docs/arquitectura.md](docs/arquitectura.md)).
+2. **Gold A en Databricks:** `silver_reference`, `gold_star` y `gold_queries` (ver abajo), después de la mudanza.
+3. **Gold B** (dataset de entrenamiento con partición temporal).
+4. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada.
 
 ---
 
@@ -65,7 +64,10 @@ src/tpi_vuelos/         paquete Python
   quality.py            controles de calidad comunes (error frena, warn registra) -> silver.dq_results
   weather/              lógica del clima: open_meteo.py (API), airports.py, bronze.py, silver.py
   bronze/errors.py      registro de errores de ingesta común (bronze.ingestion_errors)
-  flights/              lógica de los vuelos: bronze.py (CSV tal cual + errores), silver.py (tipos, clave, octubre, cuarentena)
+  flights/              lógica de los vuelos: bronze.py (CSV tal cual + errores), silver.py (tipos, clave, octubre, cuarentena),
+                        reference.py (silver.airlines y silver.airports)
+  gold/                 star.py (modelo estrella y categorías de clima), queries.py y sql/ (las 3 consultas)
+  tables.py             escritura de tablas Delta y comentarios de Unity Catalog
   tasks/                tareas con argumentos (lo que corre el Job)
 jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
 tests/                  tests unitarios (pytest), corren sin Databricks
@@ -117,6 +119,25 @@ python jobs/bronze_flights.py               # carga las 3 tablas
 
 - Lo que no se puede ingestar (archivo faltante, encabezado distinto, filas mal formadas) queda en `bronze.ingestion_errors` y la tarea termina en error.
 - `--max-bad-rows N` tolera hasta N filas mal formadas por archivo (por defecto 0, de `config/base.toml`). Ver D19.
+
+---
+
+## Gold A: modelo estrella y consultas
+
+Lee solo de silver. Las dimensiones se reemplazan completas y la tabla de hechos por rango de fechas: se puede volver a correr sin duplicar. Si un control bloqueante falla (clave sin su dimensión, vuelo duplicado, filas distintas de silver), no escribe nada.
+
+```bash
+python jobs/silver_reference.py --dry-run   # silver.airlines y silver.airports: controles, no escribe
+python jobs/silver_reference.py
+python jobs/gold_star.py --dry-run          # arma la estrella y muestra los controles; no escribe
+python jobs/gold_star.py                    # fact_flights + dim_date, dim_airline, dim_airport, dim_weather
+python jobs/gold_queries.py --no-save       # las 3 consultas de la consigna, solo imprime
+python jobs/gold_queries.py                 # además guarda el resultado en gold.q1_… a gold.q3_…
+```
+
+- Las consultas están en [src/tpi_vuelos/gold/sql/](src/tpi_vuelos/gold/sql/) y usan solo la tabla de hechos y las dimensiones.
+- Clima: solo los 50 orígenes con más vuelos; el resto apunta al miembro "Sin dato" de `dim_weather`. Categorías y umbrales: D23.
+- Lectura para la cátedra: completar `gold.reader_principal` en `config/base.toml` y correr `gold_star`.
 
 ---
 

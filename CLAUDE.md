@@ -51,6 +51,21 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 - Lo que no pasa las reglas va a `silver.flights_quarantine` con `_quarantine_reason`; nunca se descarta en silencio.
 - Controles comunes en `src/tpi_vuelos/quality.py`. Tests con Spark local en `tests/test_flights_silver_spark.py` (se saltean si no hay pyspark).
 
+- `silver.airlines` y `silver.airports` (D20): referencias validadas, base de las dimensiones de Gold. Gold lee solo de silver.
+
+## Gold A (modelo estrella)
+
+- `gold.fact_flights` (un vuelo programado, incluye cancelados y desviados) y `dim_date`, `dim_airline`, `dim_airport` (roles origen y destino), `dim_weather` (48 combinaciones de categorías + "Sin dato").
+- Claves: `date_key` yyyymmdd; las demás `xxhash64` del código; miembro `-1` en cada dimensión. Los vuelos fuera del top 50 van a `weather_key = -1`.
+- Umbrales de clima en `config/base.toml` `[gold]` (D23). Las 3 consultas en `src/tpi_vuelos/gold/sql/` usan solo hechos y dimensiones.
+
+## Infraestructura
+
+- Resource Group `rg-datos-curso` (suscripción Azure for Students de Judith): workspace `adw-mcd2026daraengineering` (Brazil South, Premium, serverless), Storage Account ADLS Gen2 `lunamcdde` (Chile Central) con el contenedor `tp-vuelos-grupo1`, Access Connector `acd-luna`.
+- Unity Catalog: External Location `el_tpi_vuelos` → `abfss://tp-vuelos-grupo1@lunamcdde.dfs.core.windows.net/`, con la credencial de `acd-luna`. El catálogo `vuelos_grupo_1` (dueña: Mariángeles) tiene su managed location ahí desde el 15/12/2026 (se mudó con `DEEP CLONE`; `vuelos_grupo_1_old` es el respaldo en el almacenamiento por defecto, a borrar).
+- "File Events" falla en el Test connection: Event Grid no está registrado en la suscripción de estudiante. El pipeline no lo usa.
+- Las External Locations `alomar-adls-class-practice` y la de `luna-practice` son de prácticas individuales: no son del TP.
+
 ## Pendiente
 
-Silver de vuelos, categorías de clima, Gold A y B, Lakeflow Job, dashboard (Databricks AI/BI o Power BI, a decidir) e informe.
+Infraestructura (ver arriba), correr Gold A en Databricks, Gold B, Lakeflow Job, dashboard (Databricks AI/BI o Power BI, a decidir) e informe.

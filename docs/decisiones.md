@@ -240,8 +240,80 @@ Se evalúan sobre las filas válidas y se guardan en `silver.dq_results` (mismo 
 
 ---
 
+### D20. Silver de referencia: aerolíneas y aeropuertos
+
+- **Qué:** `silver.airlines` (una fila por `airline_code`) y `silver.airports` (una fila por `iata_code`, con coordenadas numéricas), desde `bronze.airlines` y `bronze.airports`. Código en `src/tpi_vuelos/flights/reference.py`, tarea `jobs/silver_reference.py`.
+- **Por qué:** la consigna pide en silver "vuelos, aerolíneas, aeropuertos y clima validados", y Gold tiene que leer solo de silver. Hasta ahora aerolíneas y aeropuertos estaban solo en bronze (como texto).
+- **Coordenadas:** las de `airports.csv` si son válidas; si no, la corrección de `[airport_coordinate_overrides]` (ECP, PBG, UST), la misma que usa el ranking del clima. `coordinates_source` dice de dónde salió cada una.
+- **Controles:** código con formato válido y clave única (error); nombre y coordenadas presentes (aviso).
+- **Re-ejecución:** reemplazo completo (14 y 322 filas). Se controlan las dos tablas antes de escribir: o se escriben las dos o ninguna.
+
+---
+
+## Gold A · Modelo estrella
+
+### Resumen de lo construido
+
+| Tabla | Grano | Clave | Filas (2015) |
+|---|---|---|---|
+| `gold.fact_flights` | un vuelo programado (incluye cancelados y desviados) | `flight_id` | 5.817.981 |
+| `gold.dim_date` | un día | `date_key` (yyyymmdd) | 365 |
+| `gold.dim_airline` | una aerolínea | `airline_key` | 14 + desconocida |
+| `gold.dim_airport` | un aeropuerto (roles origen y destino) | `airport_key` | 322 + desconocido |
+| `gold.dim_weather` | una combinación de categorías de clima | `weather_key` | 48 + "Sin dato" |
+
+Tareas: `silver_reference` → `gold_star` → `gold_queries`. Código en `src/tpi_vuelos/gold/`; las 3 consultas en `src/tpi_vuelos/gold/sql/`.
+
+### D21. Grano, medidas y dimensiones
+
+- **Grano:** un vuelo programado de `silver.flights`, **incluidos cancelados y desviados** (la consigna lo pide). Un control bloqueante verifica que la tabla de hechos tenga exactamente las mismas filas que silver en el rango.
+- **Medidas:** demoras de salida y llegada, rodajes, tiempo en el aire, duración real y programada, distancia y las 5 causas de demora, en minutos. **Indicadores:** cancelado, desviado, completado, salida y llegada con 15 minutos o más de retraso (nulos cuando no aplican: un vuelo cancelado no tiene "llegada a horario").
+- **Dimensiones degeneradas:** número de vuelo, matrícula y los códigos de aerolínea y aeropuertos quedan en la tabla de hechos para leer sin joins; las consultas de la consigna usan las dimensiones.
+- **`dim_airport` en dos roles** (origen y destino) en lugar de dos tablas iguales: una sola fuente de verdad. `has_weather` marca los orígenes con clima.
+- **Alternativa descartada:** separar cancelados en otra tabla de hechos. Complica la tasa de cancelación y la consigna pide una sola tabla de vuelos programados.
+
+### D22. Claves
+
+- **`date_key` = yyyymmdd** (entero): es el estándar para fechas, se lee sin join y ordena bien.
+- **Aerolínea, aeropuerto y clima: `xxhash64` de la clave natural** (como `flight_id` en silver). Es determinística: correr el pipeline de nuevo da las mismas claves, así la tabla de hechos se reemplaza por rango sin reconstruir todo. Un control verifica que no haya colisiones (clave subrogada única en cada dimensión).
+- **Miembro -1 en cada dimensión** ("Desconocida", "Desconocido", "Sin dato"): todo vuelo se vincula con todas sus dimensiones (integridad referencial que pide la consigna) sin perder filas. Los vuelos que caen en -1 se cuentan como aviso.
+- **Alternativa descartada:** claves secuenciales (`row_number`). Cambian si aparece un aeropuerto nuevo y obligarían a reescribir los hechos.
+- **Controles bloqueantes:** toda clave de la tabla de hechos existe en su dimensión, `flight_id` único y filas iguales a silver. Se registran en `silver.dq_results`.
+
+### D23. Categorías de clima
+
+El clima de cada vuelo es el del **aeropuerto de origen a la hora de salida programada redondeada hacia abajo** (D14). Los umbrales están en `config/base.toml` `[gold]`:
+
+| Variable | Categorías | Criterio |
+|---|---|---|
+| Precipitación de la hora anterior | Sin lluvia (< 0,1 mm) · Leve (< 2,5) · Moderada (2,5 a 7,6) · Fuerte (> 7,6) | Intensidad de lluvia del Servicio Meteorológico de EE.UU. (NWS) y del glosario de la AMS: 0,10 y 0,30 in/h. 0,1 mm es la resolución de Open-Meteo |
+| Viento a 10 m | Leve (sostenido < 20 km/h) · Moderado (20 a 38) · **Fuerte** (sostenido 39 o más **o ráfagas de 74 km/h o más**) | Sostenido: **escala de Beaufort** (fuerza 0 a 3, 4 y 5, 6 en adelante). Ráfagas: criterio de ráfagas del aviso de viento (*Wind Advisory*) del NWS, 46 mph |
+| Nieve | sí / no: **0,1 cm o más** en la hora anterior | ERA5 es modelado y trae valores mínimos (0,01 cm) que no son una nevada real |
+| Helada | sí / no (temperatura bajo 0 °C) | |
+
+- **`dim_weather` es una dimensión de categorías** (48 combinaciones fijas), no una fila por aeropuerto y hora: las preguntas son por condición ("¿con lluvia fuerte se demora más?"), y así la dimensión es chica y estable. Los valores numéricos quedan en silver y van a Gold B, que los necesita para el modelo.
+- **Por qué el viento sostenido no usa los umbrales del NWS:** el aviso de viento del NWS empieza en unos 50 km/h sostenidos, pensado para alertar al público. Con datos de grilla de ERA5, que suavizan el viento, casi ninguna hora llegaría a ese valor y la categoría "Fuerte" quedaría vacía. Beaufort es una escala estándar que reparte mejor los casos. **Las ráfagas sí usan el criterio del NWS**, porque al despegar importan más las ráfagas que el promedio: con ráfagas de 74 km/h o más el viento es "Fuerte" aunque el sostenido sea bajo.
+- **Nubosidad** no se categoriza en Gold A: con precipitación y viento alcanza para la consulta de la consigna, y agregar más ejes multiplica las combinaciones.
+
+### D24. Vuelos sin clima
+
+- **Qué:** los vuelos cuyo origen **no** está entre los 50 con más vuelos (`silver.weather_airports.rank <= 50`) **quedan en la tabla de hechos** con `weather_key = -1` ("Sin dato"). Lo mismo si un origen del top no tuviera la hora en `weather_hourly` (se cuenta como aviso: `origen_con_clima_sin_dato`).
+- **Por qué:** la consigna dice que esos vuelos siguen en el pipeline. Excluirlos rompería las consultas 1 y 3, que no dependen del clima. La consulta 2 filtra `is_known`.
+- **Las tablas de clima tienen 322 aeropuertos** (se cargaron con `--top-n all`), pero Gold usa solo los 50 que pide la consigna. El número está en config (`gold.weather_top_n`).
+
+### D25. Las 3 consultas de la consigna
+
+Archivos `.sql` en `src/tpi_vuelos/gold/sql/`, que usan **solo** la tabla de hechos y las dimensiones (un test lo verifica). La tarea `gold_queries` las ejecuta, imprime el resultado y lo guarda en `gold.q1_…`, `gold.q2_…` y `gold.q3_…` como evidencia.
+
+| Consulta | Criterio elegido |
+|---|---|
+| 1. Tasa de llegada con 15 min o más, por aerolínea y mes | Denominador: vuelos completados, los únicos con llegada |
+| 2. Retraso promedio de salida por precipitación y viento, top 10 orígenes | Top 10 por vuelos programados en la tabla de hechos; promedio sobre los vuelos que salieron y con clima conocido |
+| 3. Top 10 rutas por retraso promedio de llegada, rutas con 1.000 vuelos o más | Ruta = par ordenado origen → destino; el mínimo de 1.000 se cuenta sobre los vuelos con llegada, los que entran en el promedio |
+
+---
+
 ## Pendiente
 
-- Cruce de clima con vuelos en Gold (aeropuerto de origen + hora de salida redondeada hacia abajo), con `silver.flights.scheduled_departure_hour_local = silver.weather_hourly.weather_ts_local`.
-- Categorías de clima para Gold (lluvia, nieve, viento fuerte).
+- Gold B (`ml_flight_delay_training`): diseño propuesto, falta implementarlo.
 - Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.

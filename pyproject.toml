@@ -19,6 +19,10 @@ connect = ["databricks-connect"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# Las consultas de la consigna (gold A) viajan con el paquete
+tpi_vuelos = ["gold/sql/*.sql"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
