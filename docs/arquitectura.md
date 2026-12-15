@@ -2,7 +2,7 @@
 
 Cómo está armado el TPI: qué recursos de Azure usa, dónde se guardan los datos, cómo fluyen por las capas y cómo llega el código del repo a la ejecución. Las decisiones de cada capa y su justificación están en [decisiones.md](decisiones.md).
 
-> **Estado de este documento.** Los valores marcados `<a completar>` dependen de cómo se creó la infraestructura del grupo y los completa quien administra Azure (Angie). Lo demás refleja el repo tal como está en `main`.
+> **Estado de este documento.** La infraestructura real del grupo está en la sección 6 (completada el 15/12/2026): Judith administra la suscripción de Azure y Mariángeles es dueña del catálogo. La sección 4 queda como guía para recrearla desde cero.
 
 ---
 
@@ -23,7 +23,7 @@ flowchart LR
       UC["Unity Catalog<br/>catálogo vuelos_grupo_1"]
     end
     AC["Access Connector<br/>(identidad administrada)"]
-    ADLS[("Storage Account ADLS Gen2<br/>(nombre a completar)")]
+    ADLS[("Storage Account ADLS Gen2<br/>lunamcdde · contenedor tp-vuelos-grupo1")]
   end
 
   REPO -- "sincroniza" --> GIT
@@ -81,22 +81,23 @@ flowchart LR
   K -- "subida manual" --> VOL --> BF
   OM -- "API REST con control de cuota" --> BW
   BF --> WA
-  WA -- "top 50 (rank ≤ 50)" --> BW
+  WA -- "aeropuertos a consultar<br/>(se cargaron los 322)" --> BW
   BF --> SF & SQ & CM
   BW --> SW
   SF & SW -. controles .-> DQ
   BF & BW -. "lo que no se pudo ingestar" .-> BE
-  SF & SW --> STAR & ML
+  SF --> STAR & ML
+  SW -- "solo top 50 (rank ≤ 50)" --> STAR & ML
   NG -.-> STAR & ML
 ```
 
-Las líneas punteadas son registros de control (errores de ingesta y resultados de calidad) y la fuente opcional F3. Gold A y Gold B están pendientes.
+Las líneas punteadas son registros de control (errores de ingesta y resultados de calidad) y la fuente opcional F3. Gold B está pendiente. El clima se cargó para los 322 aeropuertos, pero Gold usa solo los 50 de origen con más vuelos (`rank <= 50`), como pide la consigna.
 
 | Capa | Tablas | Re-ejecución | Detalle |
 |---|---|---|---|
 | **bronze** | `flights`, `airlines`, `airports`, `weather_raw`, `ingestion_errors` | Reemplazo completo (CSV) o `MERGE` por aeropuerto y mes (clima); los errores se agregan como historial | Todo como texto o JSON crudo, con `_source`, `_source_file`, `_batch_id`, `_ingested_at` |
-| **silver** | `weather_airports`, `flights`, `flights_quarantine`, `airport_code_map`, `weather_hourly`, `dq_results` | `overwrite` con `replaceWhere` sobre el rango de fechas de la corrida | Tipos, clave única, cuarentena con motivo, controles `error` (frenan) y `warn` (se registran) |
-| **gold** | `fact_flights` y dimensiones; `ml_flight_delay_training` | A definir | Pendiente |
+| **silver** | `weather_airports`, `flights`, `flights_quarantine`, `airport_code_map`, `weather_hourly`, `airlines`, `airports`, `dq_results` | `overwrite` con `replaceWhere` sobre el rango de fechas de la corrida | Tipos, clave única, cuarentena con motivo, controles `error` (frenan) y `warn` (se registran) |
+| **gold** | `fact_flights`, `dim_date`, `dim_airline`, `dim_airport`, `dim_weather`, resultados `q1_…` a `q3_…`; `ml_flight_delay_training` (pendiente) | Dimensiones: reemplazo completo. Hechos: `replaceWhere` por rango de fechas | Estrella con miembro -1 en cada dimensión; clima solo top 50 (D21 a D25) |
 
 **Cruce vuelos-clima:** aeropuerto de origen + hora local de salida programada redondeada hacia abajo, contra `silver.weather_hourly.weather_ts_local`. Solo para los 50 aeropuertos de origen con más vuelos; el resto queda sin clima (ver D3, D7 y D14 en [decisiones.md](decisiones.md)).
 
@@ -223,16 +224,22 @@ DESCRIBE VOLUME vuelos_grupo_1.bronze.flights_raw;
 
 | Recurso | Nombre | Notas |
 |---|---|---|
-| Suscripción | `<a completar>` | |
-| Resource Group | `<a completar>` | región `<a completar>` |
-| Workspace de Databricks | `<a completar>` | plan Premium (necesario para Unity Catalog) |
-| Storage Account (ADLS Gen2) | `<a completar>` | contenedor `<a completar>` |
-| Access Connector | `<a completar>` | rol Storage Blob Data Contributor sobre la Storage Account |
-| Storage Credential | `<a completar>` | |
-| External Location | `<a completar>` | URL `abfss://…` |
-| Catálogo | `vuelos_grupo_1` | managed location `<a completar>` |
+| Suscripción | Azure for Students (de Judith) | |
+| Resource Group | `rg-datos-curso` | todos los recursos del TP |
+| Workspace de Databricks | `adw-mcd2026daraengineering` | Brazil South, Premium, tipo serverless |
+| Storage Account (ADLS Gen2) | `lunamcdde` | Chile Central, Standard LRS, *hierarchical namespace* activado; contenedor `tp-vuelos-grupo1` (el TP, separado de la práctica) |
+| Access Connector | `acd-luna` | identidad administrada del sistema; rol Storage Blob Data Contributor sobre `lunamcdde` |
+| Storage Credential | `luna-azure-containar-class-practice_azuremanagedidentity_1794669142992` | apunta a `acd-luna`; dueña Judith |
+| External Location | `el_tpi_vuelos` | `abfss://tp-vuelos-grupo1@lunamcdde.dfs.core.windows.net/`; dueña Judith, ALL PRIVILEGES para Mariángeles |
+| Catálogo | `vuelos_grupo_1` | dueña Mariángeles; managed location `abfss://tp-vuelos-grupo1@lunamcdde.dfs.core.windows.net/vuelos_grupo_1` |
 | Volumen de CSV | `vuelos_grupo_1.bronze.flights_raw` | |
 | Lectura para la cátedra | `<a completar>` | `gold` y el repo |
+
+**Decisiones y observaciones:**
+
+- **Se reusó la Storage Account `lunamcdde`**, que ya estaba en el Resource Group del workspace, en lugar de crear otra. Está en **Chile Central** y el workspace en **Brazil South**: cada lectura y escritura cruza de región (algo más de latencia y costo de transferencia). Con el volumen del TP (unos pocos GB) el costo es bajo; en producción se pondría el storage en la misma región que el workspace.
+- **Mudanza del catálogo (15/12/2026).** El catálogo se había creado sin ubicación propia (Storage Root vacío: "Default Storage"). Se renombró a `vuelos_grupo_1_old`, se creó `vuelos_grupo_1` con la managed location de arriba y se copiaron las 11 tablas con `DEEP CLONE` (mismas filas, verificado tabla por tabla), los CSV del volumen y los permisos. No se volvió a llamar a la API del clima. `DEEP CLONE` no copia el comentario de la tabla (sí los de columnas): se copiaron aparte. El renombre se hizo con la API (`databricks catalogs update --new-name`), porque el SQL no lo admite.
+- **Test connection de `el_tpi_vuelos`:** Read, List, Write, Delete, Path Exists y Hierarchical Namespace en verde. **File Events Read** falla porque Event Grid no está registrado en la suscripción de estudiante; sirve para ingestas por notificación de archivos (Auto Loader), que el pipeline no usa.
 
 No anotar acá claves, tokens ni secretos: con el Access Connector no hacen falta.
 
