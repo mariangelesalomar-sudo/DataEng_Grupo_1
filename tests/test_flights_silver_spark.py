@@ -1,6 +1,7 @@
 """Ejecuta el SQL de silver de vuelos con un Spark local sobre vuelos de ejemplo.
 
-Requiere pyspark y Java. Si no están instalados, estos tests se saltean.
+Requiere pyspark y Java (no el de Databricks Connect). Si no se puede levantar un Spark local,
+estos tests se saltean (ver tests/conftest.py).
 """
 
 from datetime import date, datetime
@@ -39,19 +40,7 @@ def flight(month, day, origin, dest, dep="1435", number="100", airline="AA", **k
     return tuple(row[c] for c in COLUMNS)
 
 
-@pytest.fixture(scope="module")
-def spark():
-    from pyspark.sql import SparkSession
-
-    s = (
-        SparkSession.builder.master("local[1]").appName("tests-silver-vuelos")
-        .config("spark.sql.ansi.enabled", "true")  # como serverless
-        .config("spark.sql.shuffle.partitions", "1")
-        .config("spark.ui.enabled", "false")
-        .getOrCreate()
-    )
-    yield s
-    s.stop()
+# La fixture `spark` está en tests/conftest.py (se saltea si no se puede levantar Spark local).
 
 
 @pytest.fixture(scope="module")
