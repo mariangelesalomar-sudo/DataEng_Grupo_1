@@ -65,6 +65,40 @@ delay_threshold_minutes = 15
 code_map_reference_months = [9, 11]
 code_map_min_agreement = 0.9   # fracción mínima de vuelos que coinciden en el mismo IATA
 code_map_min_flights = 5       # vuelos mínimos de evidencia (los aeropuertos chicos tienen 7 a 18 en octubre)
+# Silver de referencia (D20): aerolíneas y aeropuertos validados, base de las dimensiones de Gold A
+silver_airlines_table = "airlines"
+silver_airports_table = "airports"
+
+[gold]
+# Gold A: modelo estrella (D21 a D24 en docs/decisiones.md)
+fact_table = "fact_flights"
+dim_date_table = "dim_date"
+dim_airline_table = "dim_airline"
+dim_airport_table = "dim_airport"
+dim_weather_table = "dim_weather"
+# Los controles de calidad de gold se registran en la misma tabla que los de silver
+dq_schema = "silver"
+dq_table = "dq_results"
+# Clima: solo los N aeropuertos de origen con más vuelos (silver.weather_airports.rank <= N).
+# La consigna pide 50. Los vuelos de los demás orígenes apuntan al miembro "Sin dato".
+weather_top_n = 50
+# Categorías de clima (D23). Precipitación por hora según la intensidad de lluvia del NWS de EE.UU.
+# (leve < 0,10 in/h = 2,5 mm; fuerte > 0,30 in/h = 7,6 mm). Open-Meteo informa de a 0,1 mm.
+rain_min_mm = 0.1              # menos que esto: "Sin lluvia"
+rain_moderate_min_mm = 2.5     # desde acá: "Moderada"
+rain_heavy_min_mm = 7.6        # más que esto: "Fuerte"
+# Viento sostenido a 10 m, según la escala de Beaufort (no son umbrales del NWS):
+# < 20 km/h = fuerza 0 a 3; 20 a 38 = fuerza 4 y 5; 39 o más = fuerza 6 en adelante.
+wind_moderate_min_kmh = 20.0
+wind_strong_min_kmh = 39.0
+# Ráfagas a 10 m: "Fuerte" también si las ráfagas llegan a 46 mph (74 km/h), el criterio de ráfagas
+# del aviso de viento (Wind Advisory) del NWS. Al despegar importan más las ráfagas que el promedio.
+wind_gust_strong_min_kmh = 74.0
+# Nieve: ERA5 es modelado y trae valores mínimos (0,01 cm) que no son una nevada real
+snow_min_cm = 0.1              # nevó en la hora anterior (0,1 cm o más)
+frost_max_temp_c = 0.0         # helada: temperatura menor a este valor
+# Lectura de gold para la cátedra: usuario o grupo de Unity Catalog. Vacío = no se otorga.
+reader_principal = ""
 
 [airport_coordinate_overrides]
 # airports.csv no trae coordenadas para estos 3 aeropuertos. Se completan desde OurAirports
