@@ -1,6 +1,7 @@
 """Lee CSV de ejemplo con un Spark local, como lo hace bronze de vuelos (sin escribir tablas).
 
-Requiere pyspark y Java. Si no están instalados, estos tests se saltean.
+Requiere pyspark y Java (no el de Databricks Connect). Si no se puede levantar un Spark local,
+estos tests se saltean (ver tests/conftest.py).
 """
 
 import json
@@ -17,19 +18,7 @@ from tpi_vuelos.flights import bronze as fb  # noqa: E402
 pytestmark = pytest.mark.spark
 
 
-@pytest.fixture(scope="module")
-def spark():
-    from pyspark.sql import SparkSession
-
-    s = (
-        SparkSession.builder.master("local[1]").appName("tests-bronze-vuelos")
-        .config("spark.sql.ansi.enabled", "true")  # como serverless
-        .config("spark.sql.shuffle.partitions", "1")
-        .config("spark.ui.enabled", "false")
-        .getOrCreate()
-    )
-    yield s
-    s.stop()
+# La fixture `spark` está en tests/conftest.py (se saltea si no se puede levantar Spark local).
 
 
 @pytest.fixture
