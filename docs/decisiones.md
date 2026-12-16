@@ -435,6 +435,39 @@ Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
 
 ---
 
+## Lakeflow Job
+
+### D33. El Job como Asset Bundle, desde el repo
+
+- **Definición en el repo:** el Job está escrito en [`databricks.yml`](../databricks.yml), como Databricks Asset Bundle. Se crea o actualiza con `databricks bundle deploy`.
+  - **Descartado:** armarlo a mano en la interfaz. No quedaría versionado, no se revisa en un PR y, si se rompe, hay que rehacerlo con clics.
+- **Código desde GitHub:** `git_source` sobre la rama `main` y tareas `spark_python_task` con `source: GIT`. Cada corrida clona `main` y ejecuta los archivos de `jobs/`; no hay copias del código en el workspace.
+- **Tareas y dependencias:** las 9 de `jobs/`, con el DAG de la sección 9.1 del informe. Gold B (`gold_ml_training`) no depende de Gold A: corre en paralelo con `gold_star`.
+- **Parámetros:** `catalog`, `start_date` y `end_date` a nivel de Job, con los valores de `config/base.toml` como default. `--batch-id` recibe `{{job.run_id}}`. Cada tarea recibe solo los parámetros que acepta: `bronze_flights` y `silver_reference` no toman fechas (sus fuentes son archivos estáticos que se reemplazan completos), y `weather_airports` y `gold_queries` tampoco toman `--batch-id`.
+- **`weather_airports` con `--top-n all`:** deja los 322 aeropuertos que ya están cargados. La consigna pide clima para los 50 orígenes con más vuelos, y eso lo aplica Gold con `rank <= 50` (D24). Con el default de la config (50), la tabla bajaría a 50 filas sin cambiar ningún resultado de Gold.
+- **Cómputo:** serverless, con un único entorno (versión 2, Python 3.11) y sin bibliotecas extra, porque el paquete usa solo la biblioteca estándar.
+  - **Descartado:** un job cluster. Tarda varios minutos en arrancar y se paga desde que arranca hasta que termina, aunque esté esperando a la API; serverless se cobra por uso.
+- **Reintentos y tiempos límite:**
+
+  | Tareas | Reintentos | Espera | Tiempo límite |
+  |---|---|---|---|
+  | `bronze_weather` | 2 | 15 min | 60 min |
+  | Resto | 1 | 1 min | 15 a 45 min, según la tarea |
+  | Corrida completa | — | — | 3 h, con aviso a la 1,5 h |
+
+  `bronze_weather` tiene más reintentos y espera más porque el límite de Open-Meteo se cuenta por hora. En el resto, un reintento cubre cortes pasajeros del cómputo. Más reintentos no tienen sentido: si falla un control de calidad bloqueante, el resultado del reintento va a ser el mismo.
+- **Una corrida a la vez:** `max_concurrent_runs: 1` con cola. Dos corridas simultáneas escribirían las mismas tablas.
+- **Notificaciones:** correo ante un fallo o si la corrida pasa la 1,5 h. El correo no se versiona: es la variable `notification_email`, que se pasa al desplegar.
+- **Etiquetas de costo:** `proyecto=tpi-vuelos`, `equipo=grupo-1` y `materia=data-engineering`, las mismas que los recursos de Azure. Así el gasto del Job se puede atribuir.
+- **Trigger manual:** solo corre cuando alguien aprieta *Run*, porque el crédito es limitado.
+  - **En producción:** un schedule mensual, al publicarse los datos del mes, con `start_date` y `end_date` de ese mes.
+- **Control en los tests:** [`tests/test_job_bundle.py`](../tests/test_job_bundle.py) lee el YAML y verifica que:
+  - cada archivo de `jobs/` esté en el Job;
+  - cada tarea acepte los parámetros que le pasa el Job;
+  - las dependencias existan y no formen ciclos.
+
+---
+
 ## Pendiente
 
 - Gold B: agregar los feriados si se hace F3 (dos columnas de calendario más).

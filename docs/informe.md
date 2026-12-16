@@ -385,7 +385,16 @@ flowchart LR
 
 ### 9.2 Parametrización y re-ejecución
 
-Todas las tareas aceptan `--catalog`, `--start-date`, `--end-date` y `--batch-id` (en el Job, `{{job.run_id}}`), que pisan los valores de `config/base.toml`. El mismo Job corre contra otro catálogo u otro rango de fechas sin tocar código.
+El Job está definido en el repo, en `databricks.yml` (Databricks Asset Bundle, D33). Tiene tres parámetros: `catalog`, `start_date` y `end_date`. Pisan los valores de `config/base.toml`, así que el mismo Job corre contra otro catálogo u otro rango de fechas sin tocar código. Cada tarea recibe solo los que usa:
+
+| Tarea | Parámetros |
+|---|---|
+| `bronze_weather`, `silver_weather`, `silver_flights`, `gold_star`, `gold_ml_training` | catálogo, fechas y `--batch-id` (`{{job.run_id}}`) |
+| `bronze_flights`, `silver_reference` | catálogo y `--batch-id`: sus fuentes son archivos estáticos que se reemplazan completos |
+| `weather_airports` | catálogo y `--top-n all`, que mantiene los 322 aeropuertos cargados; Gold usa los 50 primeros |
+| `gold_queries` | catálogo |
+
+Un test (`tests/test_job_bundle.py`) verifica que el YAML coincida con el código: cada tarea acepta los parámetros que le pasa el Job, y las dependencias existen y no forman ciclos.
 
 Correrlo de nuevo no duplica datos, porque cada tabla tiene su estrategia:
 
@@ -407,11 +416,16 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 
 | Decisión | Valor | Justificación y alternativas descartadas |
 |---|---|---|
-| Cómputo | Serverless | ⏳ No paga por clusters ociosos y no hace falta runtime de ML. Completar la comparación con un job cluster |
-| Reintentos y tiempos | ⏳ | ⏳ Por tarea; por ejemplo, más reintentos y espera en `bronze_weather` por los 429 de la API |
-| Notificaciones | ⏳ | ⏳ |
-| Etiquetas de costo | ⏳ | ⏳ Por ejemplo, `proyecto=tpi-vuelos`, `equipo=grupo-1` |
-| Trigger | ⏳ | ⏳ Cuál se configuró y cuál se usaría en producción (por ejemplo, mensual al publicarse los datos nuevos) |
+| Definición | `databricks.yml` en el repo, con `git_source` en la rama `main` | Queda versionada, se revisa en un PR y se recrea con un comando. **Descartado:** armarlo a mano en la interfaz, que no deja rastro en el repo |
+| Cómputo | Serverless, sin bibliotecas extra | Se paga por uso y no por un cluster que espera a la API. No hace falta runtime de ML, y el paquete usa solo la biblioteca estándar. **Descartado:** un job cluster, que tarda minutos en arrancar y cobra todo el tiempo que está prendido |
+| Reintentos | `bronze_weather`: 2, con 15 min de espera. Resto: 1, con 1 min | El límite de Open-Meteo se cuenta por hora, así que esperar sirve. En el resto, un reintento cubre cortes pasajeros; más no tienen sentido, porque un control de calidad que falla vuelve a fallar |
+| Tiempos límite | 15 a 60 min por tarea; 3 h la corrida completa, con aviso a la 1,5 h | Una tarea colgada no sigue gastando crédito |
+| Concurrencia | Una corrida a la vez, con cola | Dos corridas simultáneas escribirían las mismas tablas |
+| Notificaciones | Correo ante un fallo o una demora | El correo se pasa al desplegar y no queda en el repo |
+| Etiquetas de costo | `proyecto=tpi-vuelos`, `equipo=grupo-1`, `materia=data-engineering` | Las mismas que los recursos de Azure: el gasto del Job se puede atribuir |
+| Trigger | Manual | El crédito es limitado. **En producción:** mensual, al publicarse los datos del mes, con las fechas de ese mes como parámetros |
+
+> ⏳ **A completar:** la duración y el costo reales de una corrida completa (sección 9.4).
 
 ### 9.4 Evidencias
 
