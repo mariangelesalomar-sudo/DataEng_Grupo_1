@@ -2,6 +2,7 @@
 
 - overwrite: reemplazo completo (tablas chicas: referencias y dimensiones).
 - replace_where: reemplaza solo las filas de un predicado (re-ejecutable por rango sin duplicar).
+- append: agrega filas (registros que guardan una entrada por corrida).
 - Los comentarios se escriben al crear la tabla y en cada reemplazo completo, así un cambio de
   descripción en el código llega a Unity Catalog.
 """
@@ -40,4 +41,12 @@ def replace_where(
         writer.mode("overwrite").option("replaceWhere", predicate).saveAsTable(table)
     else:
         writer.saveAsTable(table)
+        comment(spark, table, table_comment, column_comments)
+
+
+def append(spark: Any, df: Any, table: str, table_comment: str, column_comments: Mapping[str, str]) -> None:
+    """Agrega filas (registros por corrida); si la tabla no existe, la crea y la comenta."""
+    existed = spark.catalog.tableExists(table)
+    df.write.format("delta").mode("append").saveAsTable(table)
+    if not existed:
         comment(spark, table, table_comment, column_comments)

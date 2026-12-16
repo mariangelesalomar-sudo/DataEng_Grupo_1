@@ -59,6 +59,14 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 - Claves: `date_key` yyyymmdd; las demás `xxhash64` del código; miembro `-1` en cada dimensión. Los vuelos fuera del top 50 van a `weather_key = -1`.
 - Umbrales de clima en `config/base.toml` `[gold]` (D23). Las 3 consultas en `src/tpi_vuelos/gold/sql/` usan solo hechos y dimensiones.
 
+## Gold B (tabla de ML)
+
+- `gold.ml_flight_delay_training`: un vuelo completado (ni cancelado ni desviado) de los 50 orígenes con clima; objetivo `label_arrival_delayed_15`; `split` temporal train/validation/test (cortes en `config/base.toml` `[gold_ml]`). Lee solo silver: no depende de Gold A.
+- **Regla sin excepción:** ninguna predictora usa la operación real, el estado final ni las causas del propio vuelo (`OUTCOME_COLUMNS`). El historial usa vuelos de D-30 a D-2 (la config no acepta menos de 2). `tests/test_gold_ml_spark.py` tiene el test de perturbación: si se agrega una predictora, tiene que seguir pasando.
+- El diccionario (`dictionary()` en `gold/ml_training.py`) es la fuente única: comentarios de UC, `gold.ml_flight_delay_training_dictionary` y `docs/gold_b_diccionario.md` (regenerar el anexo si cambia; un test lo exige). Una columna sin documentar hace fallar la tarea.
+- Embudo de exclusiones en `gold.ml_flight_delay_training_exclusions` (una entrada por corrida). Decisiones D26 a D32.
+- Cargado en Databricks el 16/12/2026 (lote `manual-gold-b-20261216`): 4.636.251 filas, controles bloqueantes en 0.
+
 ## Infraestructura
 
 - Resource Group `rg-datos-curso` (suscripción Azure for Students de Judith): workspace `adw-mcd2026daraengineering` (Brazil South, Premium, serverless), Storage Account ADLS Gen2 `lunamcdde` (Chile Central) con el contenedor `tp-vuelos-grupo1`, Access Connector `acd-luna`.
@@ -68,4 +76,4 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 
 ## Pendiente
 
-Infraestructura (ver arriba), correr Gold A en Databricks, Gold B, Lakeflow Job, dashboard (Databricks AI/BI o Power BI, a decidir) e informe.
+Lakeflow Job, lectura para la cátedra, borrar `vuelos_grupo_1_old` (con confirmación), dashboard (Databricks AI/BI o Power BI, a decidir) e informe.
