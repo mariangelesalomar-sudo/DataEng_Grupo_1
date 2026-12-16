@@ -115,6 +115,29 @@ validation_end_date = "2015-10-31"
 history_from_days_before = 30
 history_to_days_before = 2
 
+[holidays]
+# F3 (opcional): feriados públicos de Nager.Date, API v3, gratis y sin API key (D33 a D35).
+# GET {base_url}/{año}/{país}: una llamada trae un año completo.
+base_url = "https://date.nager.at/api/v3/PublicHolidays"
+country_code = "US"
+# Años extra a cada lado del rango de la corrida: el feriado más cercano a un vuelo de principios
+# de enero o de fines de diciembre puede ser del año anterior o del siguiente (2015 -> 2014 a 2016).
+extra_years_before = 1
+extra_years_after = 1
+# Tablas
+raw_table = "holidays_raw"            # bronze: la respuesta de la API tal cual, una fila por país y año
+errors_table = "ingestion_errors"     # bronze: lo que no se pudo ingestar (común a todas las fuentes)
+holidays_table = "holidays"           # silver: un feriado por fila
+dq_table = "dq_results"               # silver: resultado de los controles de calidad
+# Control (warn): cantidad de feriados nacionales esperada por año. EE.UU. tiene 10 federales;
+# Nager marca como nacionales los que rigen en todos los estados, que pueden ser alguno menos.
+expected_national_min = 8
+expected_national_max = 11
+# Reintentos ante 429, 5xx y cortes de red
+max_retries = 5
+backoff_seconds = 10
+timeout_seconds = 30
+
 [airport_coordinate_overrides]
 # airports.csv no trae coordenadas para estos 3 aeropuertos. Se completan desde OurAirports
 # (consultado el 2026-12-11). Solo se usan si airports.csv no tiene coordenadas válidas:

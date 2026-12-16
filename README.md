@@ -41,6 +41,7 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 | Silver referencia (aerolíneas y aeropuertos) | ✅ cargado en Databricks (D20): 14 aerolíneas, 322 aeropuertos | `silver.airlines`, `silver.airports` |
 | Gold A (estrella + 3 consultas) | ✅ cargado en Databricks (D21 a D25): 5.817.981 vuelos, controles bloqueantes en 0, las 3 consultas guardadas | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
 | Gold B (dataset de ML) | ✅ cargado en Databricks (D26 a D32): 4.636.251 vuelos (train 3.109.074 · validation 767.542 · test 759.635), controles bloqueantes en 0 | `gold.ml_flight_delay_training`, `gold.ml_flight_delay_training_dictionary`, `gold.ml_flight_delay_training_exclusions` |
+| Feriados (F3, opcional) | ✅ cargado en Databricks (D33 a D35): 2014 a 2016, 14 feriados por año (10 nacionales), controles en 0. Falta sumarlo a Gold | `bronze.holidays_raw`, `silver.holidays` |
 | Lakeflow Job desde el repo | ⏳ pendiente | — |
 | Dashboard | ⏳ a decidir (Databricks AI/BI o Power BI) | — |
 
@@ -198,6 +199,24 @@ python jobs/silver_weather.py --start-date 2015-01-01 --end-date 2015-12-31
 | `wind_speed_10m` | km/h, instantáneo |
 | `wind_gusts_10m` | km/h, máximo de la **hora anterior** |
 | `cloud_cover` | %, instantánea |
+
+---
+
+## Feriados (F3, opcional): cómo correr cada paso
+
+Nager.Date es gratis y sin API key. Para 2015 son 3 llamadas (2014, 2015 y 2016; ver D33).
+
+```bash
+# 1) Descarga de la API -> bronze.holidays_raw (saltea los años ya cargados)
+python jobs/bronze_holidays.py --dry-run     # muestra qué años pediría, no llama ni escribe
+python jobs/bronze_holidays.py
+
+# 2) Un feriado por fila -> silver.holidays (reemplaza los años de la corrida)
+python jobs/silver_holidays.py --dry-run     # conteos y controles, sin escribir
+python jobs/silver_holidays.py
+```
+
+Para Gold se usan solo los feriados **nacionales** (`is_national = true`, D34).
 
 ---
 

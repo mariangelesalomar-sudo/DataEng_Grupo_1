@@ -67,6 +67,12 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 - Embudo de exclusiones en `gold.ml_flight_delay_training_exclusions` (una entrada por corrida). Decisiones D26 a D32.
 - Cargado en Databricks el 16/12/2026 (lote `manual-gold-b-20261216`): 4.636.251 filas, controles bloqueantes en 0.
 
+## Feriados (F3, opcional)
+
+- `bronze.holidays_raw` (una respuesta JSON de Nager.Date por país y año, MERGE por `country_code`, `year`) y `silver.holidays` (un feriado por fila, clave `country_code`, `holiday_date`, `name`). Código en `src/tpi_vuelos/holidays/`, config `[holidays]`, decisiones D33 a D35.
+- Se piden los años del rango más uno a cada lado (2014 a 2016), para la distancia al feriado más cercano en los bordes del año.
+- **Gold usa solo los nacionales** (`is_national = true`). Sumarlos a `dim_date` y a Gold B está pendiente (sin fuga: se conocen de antemano).
+
 ## Infraestructura
 
 - Resource Group `rg-datos-curso` (suscripción Azure for Students de Judith): workspace `adw-mcd2026daraengineering` (Brazil South, Premium, serverless), Storage Account ADLS Gen2 `lunamcdde` (Chile Central) con el contenedor `tp-vuelos-grupo1`, Access Connector `acd-luna`.
