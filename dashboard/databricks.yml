@@ -1,0 +1,38 @@
+# Dashboard de Databricks AI/BI del TPI Vuelos (Grupo 1), como Databricks Asset Bundle.
+#
+# Es un bundle aparte del Job (../databricks.yml): se despliega por separado, así un problema
+# con el dashboard no frena el despliegue del Job.
+#
+# El dashboard está en tpi_vuelos.lvdash.json, que se arma con generar.py (no editarlo a mano:
+# los cambios hechos en la interfaz se pierden en el próximo deploy). Ver README.md.
+#
+#   cd dashboard
+#   databricks bundle validate --var="warehouse_id=<id>"    # revisa el archivo; no crea nada
+#   databricks bundle deploy   --var="warehouse_id=<id>"    # crea o actualiza el dashboard (no gasta)
+#
+# Lo que gasta crédito es el SQL Warehouse, solo mientras alguien mira el dashboard: usar el
+# más chico, serverless y con apagado automático.
+
+bundle:
+  name: tpi_vuelos_dashboard
+
+variables:
+  warehouse_id:
+    description: >-
+      ID del SQL Warehouse que corre las consultas del dashboard (SQL Warehouses > el warehouse >
+      Overview > Name and ID). Se pasa al desplegar o en
+      .databricks/bundle/grupo1/variable-overrides.json, que no se versiona.
+
+targets:
+  grupo1:
+    default: true
+
+resources:
+  dashboards:
+    tpi_vuelos:
+      display_name: TPI Vuelos 2015 (Grupo 1)
+      file_path: ./tpi_vuelos.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Cada uno ve los datos con sus propios permisos (los de Unity Catalog), no con los de quien
+      # lo publicó. La cátedra necesita lectura sobre vuelos_grupo_1 y uso del warehouse.
+      embed_credentials: false
