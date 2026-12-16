@@ -284,7 +284,70 @@ Están en `src/tpi_vuelos/gold/sql/` y usan **solo** la tabla de hechos y las di
 | 2. Retraso promedio de salida según precipitación y viento, top 10 orígenes | Top 10 por vuelos programados; promedio sobre los vuelos que salieron y tienen clima conocido |
 | 3. Las 10 rutas con mayor retraso promedio de llegada (1.000 vuelos o más) | Ruta = par ordenado origen → destino; el mínimo de 1.000 se cuenta sobre los vuelos con llegada |
 
-> ⏳ **A completar:** pegar el resultado de cada consulta (desde `gold.q1_…` a `gold.q3_…`) y dos o tres líneas de lectura de cada una. Por ejemplo: qué aerolíneas y meses tienen la tasa más alta, cuánto sube el retraso con lluvia fuerte o viento fuerte, y qué rutas encabezan la lista.
+Los resultados que siguen son de la corrida completa del Job del 16/12/2026.
+
+**Consulta 1. Tasa de llegada demorada por aerolínea y mes.** Es el porcentaje de vuelos completados que llegaron con 15 minutos o más de retraso. `gold.q1_arrival_delay_rate_by_airline_month` tiene 162 filas, una por aerolínea y mes, con los vuelos completados y los demorados; acá va pivoteada. Las aerolíneas están ordenadas por la tasa del año, que se calcula sobre todos los vuelos del año y no como promedio de los meses.
+
+| Aerolínea | Ene | Feb | Mar | Abr | May | Jun | Jul | Ago | Sep | Oct | Nov | Dic | Año |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| NK · Spirit Air Lines | 27,2 | 32,8 | 24,9 | 24,6 | 37,2 | 47,4 | 30,3 | 35,1 | 22,6 | 21,4 | 23,9 | 29,9 | **29,7** |
+| F9 · Frontier Airlines Inc. | 31,9 | 40,0 | 34,2 | 26,9 | 26,5 | 31,7 | 28,2 | 22,6 | 13,9 | 14,7 | 25,5 | 24,1 | **26,2** |
+| B6 · JetBlue Airways | 24,1 | 35,8 | 26,6 | 18,9 | 14,9 | 20,8 | 22,6 | 25,0 | 19,6 | 18,5 | 16,4 | 29,4 | **22,6** |
+| MQ · American Eagle Airlines Inc. | 34,5 | 37,5 | 26,8 | 20,0 | 19,7 | 25,7 | 19,1 | 16,9 | 13,7 | 10,6 | 14,0 | 16,0 | **21,7** |
+| UA · United Air Lines Inc. | 22,5 | 24,1 | 20,5 | 19,7 | 22,4 | 31,7 | 25,5 | 20,3 | 13,4 | 11,9 | 15,2 | 20,4 | **20,6** |
+| EV · Atlantic Southeast Airlines | 22,9 | 25,1 | 20,4 | 17,9 | 20,3 | 26,5 | 19,6 | 17,7 | 13,5 | 14,9 | 17,4 | 19,6 | **19,7** |
+| VX · Virgin America | 16,3 | 20,7 | 19,8 | 16,2 | 23,4 | 19,0 | 22,8 | 19,0 | 13,4 | 16,2 | 15,4 | 28,1 | **19,2** |
+| WN · Southwest Airlines Co. | 19,3 | 19,2 | 18,2 | 17,5 | 20,4 | 25,8 | 25,6 | 19,4 | 11,8 | 12,0 | 15,7 | 22,5 | **19,0** |
+| US · US Airways Inc. | 18,5 | 23,1 | 18,8 | 17,8 | 14,7 | 20,5 | — | — | — | — | — | — | **18,8** |
+| OO · Skywest Airlines Inc. | 24,3 | 23,3 | 16,4 | 15,4 | 16,7 | 20,8 | 19,8 | 18,8 | 13,9 | 13,7 | 17,5 | 24,5 | **18,7** |
+| AA · American Airlines Inc. | 22,1 | 21,3 | 22,0 | 19,8 | 19,8 | 22,5 | 19,2 | 18,4 | 13,8 | 13,3 | 15,5 | 19,2 | **18,3** |
+| DL · Delta Air Lines Inc. | 12,9 | 19,6 | 15,3 | 12,8 | 12,4 | 17,3 | 15,4 | 14,2 | 9,3 | 7,8 | 10,4 | 16,0 | **13,6** |
+| AS · Alaska Airlines Inc. | 14,7 | 13,7 | 13,9 | 10,1 | 11,5 | 12,0 | 13,1 | 16,8 | 11,0 | 11,4 | 14,1 | 13,8 | **13,0** |
+| HA · Hawaiian Airlines Inc. | 14,1 | 17,7 | 12,4 | 7,1 | 8,9 | 9,3 | 11,2 | 17,9 | 15,5 | 9,0 | 5,9 | 6,9 | **11,3** |
+| **Todas** | 21,0 | 23,3 | 19,4 | 17,2 | 18,3 | 23,5 | 20,9 | 18,7 | 13,0 | 12,4 | 15,3 | 20,6 | **18,6** |
+
+- **Aerolíneas.** Spirit (29,7 %) y Frontier (26,2 %), dos aerolíneas de bajo costo, tienen las tasas más altas. En el otro extremo están Hawaiian (11,3 %), Alaska (13,0 %) y Delta (13,6 %): menos de la mitad que Spirit. El peor mes de una aerolínea es junio de Spirit: 47,4 % de 9.325 vuelos.
+- **Estacionalidad.** Hay dos picos, febrero (23,3 %) y junio (23,5 %), que coinciden con el invierno y con el comienzo de la temporada alta de verano. Septiembre y octubre son los meses más tranquilos (13,0 % y 12,4 %). El patrón se repite en casi todas las aerolíneas.
+- **US Airways solo tiene vuelos de enero a junio.** Se fusionó con American Airlines y, en los datos, desde julio sus vuelos figuran como AA. Por eso los vuelos completados de AA pasan de 43.614 en junio a 80.650 en julio. No es un faltante del pipeline.
+
+**Consulta 2. Retraso de salida según el clima, en los 10 orígenes con más vuelos.** Los 10 orígenes son ATL, ORD, DFW, DEN, LAX, SFO, IAH, PHX, LAS y MSP, todos dentro de los 50 con clima. Entran 2.102.214 vuelos que salieron con clima conocido. Son 11 combinaciones y no 12 porque ningún vuelo de estos aeropuertos salió con lluvia fuerte y viento fuerte a la vez.
+
+| Precipitación | Viento | Vuelos que salieron | Retraso promedio de salida (min) | % con 15 min o más |
+|---|---|---:|---:|---:|
+| Sin lluvia | Leve | 1.779.613 | 9,1 | 18,7 |
+| Sin lluvia | Moderado | 103.643 | 11,9 | 22,5 |
+| Sin lluvia | Fuerte | 762 | 12,3 | 23,4 |
+| Leve | Leve | 171.910 | 19,1 | 29,9 |
+| Leve | Moderado | 28.228 | 22,5 | 30,5 |
+| Leve | Fuerte | 594 | 39,8 | 46,8 |
+| Moderada | Leve | 12.686 | 34,4 | 42,9 |
+| Moderada | Moderado | 2.956 | 36,6 | 41,1 |
+| Moderada | Fuerte | 280 | 95,5 | 69,6 |
+| Fuerte | Leve | 1.140 | 32,5 | 40,4 |
+| Fuerte | Moderado | 402 | 37,1 | 42,8 |
+
+- **La lluvia pesa más que el viento.** Sin lluvia y con viento leve, que es el 85 % de los vuelos, la salida se demora 9,1 minutos en promedio. Con lluvia leve el promedio se duplica (19,1) y con lluvia moderada casi se cuadruplica (34,4). El viento fuerte sin lluvia apenas lo mueve (12,3).
+- **Las combinaciones extremas tienen pocos vuelos.** El máximo, 95,5 minutos con lluvia moderada y viento fuerte, sale de solo 280 vuelos. La lluvia fuerte (32,5 y 37,1) no supera claramente a la moderada, pero también son pocos vuelos (1.140 y 402). Esas filas hay que leerlas con cuidado.
+- **Es una asociación, no una causa.** El clima es el del origen a la hora programada de salida. La demora también depende del clima en el destino, del avión que llega tarde y de la congestión.
+
+**Consulta 3. Las 10 rutas con más retraso promedio de llegada.**
+
+| # | Ruta | Vuelos con llegada | Retraso promedio de llegada (min) |
+|---:|---|---:|---:|
+| 1 | DFW (Dallas-Fort Worth) → TYS (Knoxville) | 1.722 | 17,4 |
+| 2 | RDU (Raleigh) → LGA (New York) | 1.762 | 17,3 |
+| 3 | SBN (South Bend) → ORD (Chicago) | 1.206 | 17,2 |
+| 4 | RIC (Richmond) → LGA (New York) | 1.519 | 16,7 |
+| 5 | ORD (Chicago) → DEN (Denver) | 6.022 | 16,6 |
+| 6 | IAH (Houston) → LAX (Los Angeles) | 4.798 | 16,0 |
+| 7 | GSO (Greensboro) → LGA (New York) | 1.241 | 15,5 |
+| 8 | PBI (West Palm Beach) → BOS (Boston) | 1.670 | 15,4 |
+| 9 | TYS (Knoxville) → DFW (Dallas-Fort Worth) | 1.710 | 15,3 |
+| 10 | MCO (Orlando) → JFK (New York) | 5.702 | 15,3 |
+
+- **Muy por encima del promedio.** El retraso promedio de llegada de todos los vuelos completados es 4,4 minutos, contando los adelantos como negativos. Estas 10 rutas van de 15,3 a 17,4 minutos: entre 3 y 4 veces más.
+- **Nueva York aparece en 4 de las 10**, como destino: tres veces LaGuardia y una JFK. Dallas–Knoxville aparece en los dos sentidos.
+- **Son rutas medianas.** Siete tienen entre 1.200 y 1.800 vuelos en el año; solo ORD → DEN, MCO → JFK e IAH → LAX superan los 4.000. El mínimo de 1.000 vuelos evita que encabecen la lista rutas con pocos vuelos y un par de demoras enormes.
 
 ---
 
