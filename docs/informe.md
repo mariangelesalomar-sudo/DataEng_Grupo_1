@@ -460,13 +460,18 @@ flowchart LR
   BW --> SW["silver_weather"]
   BF --> SF["silver_flights"]
   BF --> SR["silver_reference"]
-  SF & SW & SR --> GS["gold_star"]
+  BH["bronze_holidays"] --> SH["silver_holidays"]
+  SF & SW & SR & SH --> GS["gold_star"]
   GS --> GQ["gold_queries"]
-  SF & SW --> GM["gold_ml_training"]
+  SF & SW & SH --> GM["gold_ml_training"]
 ```
 
 - `weather_airports` depende de `bronze_flights`, porque el ranking de aeropuertos se calcula sobre los vuelos.
-- **Paralelismo:** la rama del clima y `silver_flights` corren a la vez, y `gold_ml_training` corre en paralelo con `gold_star`, porque las dos leen solo de silver.
+- Los feriados (`bronze_holidays` y `silver_holidays`) no dependen de nada: arrancan junto con `bronze_flights`.
+- `gold_star` y `gold_ml_training` esperan a `silver_holidays`, porque `dim_date` y Gold B usan los feriados nacionales (D37).
+- **Paralelismo:**
+  - los feriados, la rama del clima y `silver_flights` corren a la vez;
+  - `gold_ml_training` corre en paralelo con `gold_star`, porque las dos leen solo de silver.
 
 ### 9.2 Parametrización y re-ejecución
 
@@ -516,11 +521,14 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 
 **El Job desplegado.** `databricks bundle deploy` creó `tpi_vuelos_pipeline` en el workspace a partir de `databricks.yml`. Databricks lo muestra como *Managed by Declarative Automation Bundles*: no se edita a mano en la interfaz, se cambia en el repo y se vuelve a desplegar. Cada tarea es un archivo de `jobs/` tomado de Git, y el DAG es el de la sección 9.1:
 
-- `bronze_flights` alimenta las tres ramas: el clima (`weather_airports`, `bronze_weather` y `silver_weather`), `silver_flights` y `silver_reference`.
-- `gold_star` espera a los tres silver, y `gold_queries` va después.
-- `gold_ml_training` necesita solo `silver_flights` y `silver_weather`: corre en paralelo con `gold_star`.
+- `bronze_flights` alimenta tres ramas: el clima (`weather_airports`, `bronze_weather` y `silver_weather`), `silver_flights` y `silver_reference`.
+- Los feriados (`bronze_holidays` y `silver_holidays`) arrancan en paralelo, sin depender de nada.
+- `gold_star` espera a los cuatro silver, y `gold_queries` va después.
+- `gold_ml_training` necesita `silver_flights`, `silver_weather` y `silver_holidays`: corre en paralelo con `gold_star`.
 
-![DAG del Lakeflow Job tpi_vuelos_pipeline](img/job_dag.png)
+![DAG del Lakeflow Job tpi_vuelos_pipeline, con las 11 tareas](img/job_dag.png)
+
+En la captura, Databricks dibuja `bronze_holidays` en la tercera columna para ordenar el gráfico, pero no depende de ninguna tarea: arranca junto con `bronze_flights`.
 
 **Corrida completa.**
 
