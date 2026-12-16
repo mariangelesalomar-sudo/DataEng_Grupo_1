@@ -91,9 +91,11 @@ def test_orden_de_las_capas():
     deps = {k: {d["task_key"] for d in t.get("depends_on", [])} for k, t in _tasks().items()}
     assert deps["bronze_flights"] == set()
     assert deps["weather_airports"] == {"bronze_flights"}
-    assert deps["gold_star"] == {"silver_flights", "silver_weather", "silver_reference"}
+    assert deps["gold_star"] == {"silver_flights", "silver_weather", "silver_reference", "silver_holidays"}
     assert deps["gold_queries"] == {"gold_star"}
+    assert deps["gold_ml_training"] == {"silver_flights", "silver_weather", "silver_holidays"}
     assert "gold_star" not in deps["gold_ml_training"], "Gold B lee solo silver: va en paralelo"
+    assert deps["bronze_holidays"] == set() and deps["silver_holidays"] == {"bronze_holidays"}
 
 
 def test_weather_airports_mantiene_los_322():

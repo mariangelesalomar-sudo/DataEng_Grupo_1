@@ -4,6 +4,7 @@ Lee solo de silver y publica en gold:
 - fact_flights: una fila por vuelo programado (incluye cancelados y desviados), con las claves de
   sus dimensiones, las medidas de demora y los indicadores de puntualidad.
 - dim_date, dim_airline, dim_airport (se usa dos veces: origen y destino) y dim_weather.
+  dim_date suma los feriados nacionales de silver.holidays (D37, gold/holiday_calendar.py).
 
 Decisiones:
 - Claves: dim_date usa la fecha como entero yyyymmdd. Aerolínea, aeropuerto y clima usan
@@ -31,6 +32,7 @@ from typing import Any
 
 from .. import tables
 from ..quality import Check, CheckResult, count_failures, raise_if_blocking, record_results
+from .holiday_calendar import build_holiday_calendar
 
 UNKNOWN_KEY = -1
 NO_DATA = "Sin dato"
@@ -148,8 +150,11 @@ def _array(values: Sequence[str]) -> str:
     return "array(" + ", ".join(tables.sql_string(v) for v in values) + ")"
 
 
-def dim_date_sql(first: date, last: date) -> str:
-    """Un día por fila entre first y last (inclusive). day_of_week: 1 = lunes ... 7 = domingo."""
+def dim_date_sql(first: date, last: date, holiday_calendar: str) -> str:
+    """Un día por fila entre first y last (inclusive). day_of_week: 1 = lunes ... 7 = domingo.
+
+    holiday_calendar es la vista de holiday_calendar_sql para el mismo rango.
+    """
     return f"""
 SELECT
   CAST(date_format(d, 'yyyyMMdd') AS INT) AS date_key,
@@ -163,8 +168,12 @@ SELECT
   element_at({_array(DAY_NAMES)}, weekday(d) + 1) AS day_name,
   weekday(d) >= 5 AS is_weekend,
   weekofyear(d) AS week_of_year,
-  dayofyear(d) AS day_of_year
-FROM (SELECT explode(sequence(DATE'{first.isoformat()}', DATE'{last.isoformat()}', INTERVAL 1 DAY)) AS d)
+  dayofyear(d) AS day_of_year,
+  hc.holiday_name IS NOT NULL AS is_holiday,
+  hc.holiday_name,
+  hc.days_to_nearest_holiday
+FROM (SELECT explode(sequence(DATE'{first.isoformat()}', DATE'{last.isoformat()}', INTERVAL 1 DAY)) AS d) days
+LEFT JOIN {holiday_calendar} hc ON hc.calendar_date = days.d
 """
 
 
@@ -362,7 +371,10 @@ FACT_COLUMNS = {
     "_batch_id": "Corrida de gold que escribió la fila",
     "_processed_at": "Momento en que se armó la fila",
 }
-DIM_DATE_COMMENT = "Gold A: dimensión fecha, un día por fila. date_key = yyyymmdd."
+DIM_DATE_COMMENT = (
+    "Gold A: dimensión fecha, un día por fila. date_key = yyyymmdd. Incluye los feriados nacionales de "
+    "EE.UU. (silver.holidays, F3, Nager.Date)."
+)
 DIM_DATE_COLUMNS = {
     "date_key": "Clave (yyyymmdd)",
     "full_date": "Fecha",
@@ -376,6 +388,9 @@ DIM_DATE_COLUMNS = {
     "is_weekend": "Sábado o domingo",
     "week_of_year": "Semana ISO del año",
     "day_of_year": "Día del año (1 a 366)",
+    "is_holiday": "Feriado nacional de EE.UU. en su fecha observada (silver.holidays, is_national)",
+    "holiday_name": "Nombre del feriado nacional, en inglés como lo informa Nager.Date; nulo si no es feriado",
+    "days_to_nearest_holiday": "Días al feriado nacional más cercano, antes o después (0 = es feriado)",
 }
 DIM_AIRLINE_COMMENT = "Gold A: dimensión aerolínea (desde silver.airlines). airline_key = -1: desconocida."
 DIM_AIRLINE_COLUMNS = {
@@ -448,6 +463,8 @@ def build_star(
     airports: str,
     weather_hourly: str,
     weather_airports: str,
+    holidays: str,
+    holiday_country: str,
     target: StarTables,
     dq_table: str,
     start: date,
@@ -466,7 +483,9 @@ def build_star(
     Las dimensiones se reemplazan completas (son chicas); los hechos, solo en [start, end].
     """
     first, last = _date_bounds(spark, flights)
-    spark.sql(dim_date_sql(first, last)).createOrReplaceTempView("_dim_date")
+    holidays_coverage = build_holiday_calendar(
+        spark, holidays=holidays, country_code=holiday_country, first=first, last=last, view="_holiday_calendar")
+    spark.sql(dim_date_sql(first, last, "_holiday_calendar")).createOrReplaceTempView("_dim_date")
     spark.sql(dim_airline_sql(airlines)).createOrReplaceTempView("_dim_airline")
     spark.sql(dim_airport_sql(airports, weather_airports, top_n)).createOrReplaceTempView("_dim_airport")
     spark.createDataFrame(
@@ -498,6 +517,7 @@ def build_star(
         if natural_key:
             res += count_failures(df, (), unique_key=natural_key)
         results[table] = res
+    results[target.dim_date].append(holidays_coverage)
 
     checked = spark.sql(fact_checks_sql("_fact", "_dim_date", "_dim_airline", "_dim_airport", "_dim_weather"))
     fact_results = count_failures(checked, FACT_CHECKS, unique_key=("flight_id",))

@@ -58,6 +58,7 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 - `gold.fact_flights` (un vuelo programado, incluye cancelados y desviados) y `dim_date`, `dim_airline`, `dim_airport` (roles origen y destino), `dim_weather` (48 combinaciones de categorías + "Sin dato").
 - Claves: `date_key` yyyymmdd; las demás `xxhash64` del código; miembro `-1` en cada dimensión. Los vuelos fuera del top 50 van a `weather_key = -1`.
 - Umbrales de clima en `config/base.toml` `[gold]` (D23). Las 3 consultas en `src/tpi_vuelos/gold/sql/` usan solo hechos y dimensiones.
+- `dim_date` tiene los feriados nacionales (`is_holiday`, `holiday_name`, `days_to_nearest_holiday`, D37).
 
 ## Gold B (tabla de ML)
 
@@ -71,7 +72,8 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 
 - `bronze.holidays_raw` (una respuesta JSON de Nager.Date por país y año, MERGE por `country_code`, `year`) y `silver.holidays` (un feriado por fila, clave `country_code`, `holiday_date`, `name`). Código en `src/tpi_vuelos/holidays/`, config `[holidays]`, decisiones D34 a D36.
 - Se piden los años del rango más uno a cada lado (2014 a 2016), para la distancia al feriado más cercano en los bordes del año.
-- **Gold usa solo los nacionales** (`is_national = true`). Sumarlos a `dim_date` y a Gold B está pendiente (sin fuga: se conocen de antemano).
+- **Gold usa solo los nacionales** (`is_national = true`), con un calendario común (`gold/holiday_calendar.py`, D37): `dim_date` y Gold B (`is_holiday`, `days_to_nearest_holiday`). Un control bloqueante frena Gold si falta el año anterior o el siguiente.
+- `tables.replace_where` suma con `ALTER TABLE ... ADD COLUMNS` las columnas nuevas antes de reemplazar por rango (Delta no las acepta en ese modo).
 
 ## Infraestructura
 

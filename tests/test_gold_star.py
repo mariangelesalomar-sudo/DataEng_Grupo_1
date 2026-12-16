@@ -93,8 +93,9 @@ def test_hechos_incluyen_cancelados_y_desviados():
 
 
 def test_dim_date_cubre_el_rango_pedido():
-    sql = gs.dim_date_sql(date(2015, 1, 1), date(2015, 12, 31))
+    sql = gs.dim_date_sql(date(2015, 1, 1), date(2015, 12, 31), "hc_view")
     assert "DATE'2015-01-01'" in sql and "DATE'2015-12-31'" in sql and "yyyyMMdd" in sql
+    assert "LEFT JOIN hc_view hc ON hc.calendar_date = days.d" in sql
 
 
 def test_controles_de_integridad_son_bloqueantes():

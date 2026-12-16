@@ -185,8 +185,8 @@ resources:
           timeout_seconds: 900
 
         # ---------- F3: feriados (opcional, D34 a D36) ----------
-        # No dependen de ninguna otra tarea: corren en paralelo desde el arranque. Gold todavía no
-        # los lee, así que ninguna tarea de Gold depende de ellas.
+        # No dependen de ninguna otra tarea: corren en paralelo desde el arranque. Gold A (dim_date) y
+        # Gold B leen silver.holidays (D37): las dos esperan a silver_holidays.
         - task_key: bronze_holidays
           environment_key: default
           spark_python_task:
@@ -231,6 +231,7 @@ resources:
             - task_key: silver_flights
             - task_key: silver_weather
             - task_key: silver_reference
+            - task_key: silver_holidays
           environment_key: default
           spark_python_task:
             python_file: jobs/gold_star.py
@@ -265,6 +266,7 @@ resources:
           depends_on:
             - task_key: silver_flights
             - task_key: silver_weather
+            - task_key: silver_holidays
           environment_key: default
           spark_python_task:
             python_file: jobs/gold_ml_training.py

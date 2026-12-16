@@ -2,6 +2,8 @@
 
 - overwrite: reemplazo completo (tablas chicas: referencias y dimensiones).
 - replace_where: reemplaza solo las filas de un predicado (re-ejecutable por rango sin duplicar).
+  Si el código agregó columnas, primero las suma a la tabla en su lugar (Delta no acepta columnas
+  nuevas al reemplazar por rango); las filas fuera del rango quedan con esas columnas en nulo.
 - append: agrega filas (registros que guardan una entrada por corrida).
 - Los comentarios se escriben al crear la tabla y en cada reemplazo completo, así un cambio de
   descripción en el código llega a Unity Catalog.
@@ -9,7 +11,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 
@@ -32,12 +34,28 @@ def overwrite(spark: Any, df: Any, table: str, table_comment: str, column_commen
     comment(spark, table, table_comment, column_comments)
 
 
+def add_columns_sql(table: str, df_columns: Sequence[tuple[str, str]], existing: Iterable[str]) -> list[str]:
+    """ALTER TABLE para sumar las columnas del DataFrame que la tabla no tiene, cada una después de
+    la que la precede en el DataFrame (df_columns: nombre y tipo, en orden)."""
+    have = set(existing)
+    statements = []
+    for i, (name, data_type) in enumerate(df_columns):
+        if name not in have:
+            position = f"AFTER `{df_columns[i - 1][0]}`" if i else "FIRST"
+            statements.append(f"ALTER TABLE {table} ADD COLUMNS (`{name}` {data_type} {position})")
+            have.add(name)
+    return statements
+
+
 def replace_where(
     spark: Any, df: Any, table: str, predicate: str, table_comment: str, column_comments: Mapping[str, str]
 ) -> None:
     """Reemplaza solo las filas del predicado; si la tabla no existe, la crea y la comenta."""
     writer = df.write.format("delta")
     if spark.catalog.tableExists(table):
+        df_columns = [(f.name, f.dataType.simpleString()) for f in df.schema.fields]
+        for statement in add_columns_sql(table, df_columns, spark.table(table).columns):
+            spark.sql(statement)
         writer.mode("overwrite").option("replaceWhere", predicate).saveAsTable(table)
     else:
         writer.saveAsTable(table)

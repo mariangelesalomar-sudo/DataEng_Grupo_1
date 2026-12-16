@@ -57,7 +57,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if value
     }
     cfg = load_config(overrides=overrides)
-    env, f, w, g = cfg["environment"], cfg["flights"], cfg["weather"], cfg["gold"]
+    env, f, w, g, h = cfg["environment"], cfg["flights"], cfg["weather"], cfg["gold"], cfg["holidays"]
     catalog = env["catalog"]
     start = date.fromisoformat(cfg["run"]["start_date"])
     end = date.fromisoformat(cfg["run"]["end_date"])
@@ -75,6 +75,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         quarantine=f"{silver}.{f['quarantine_table']}",
         weather_hourly=f"{silver}.{w['hourly_table']}",
         weather_airports=f"{silver}.{w['airports_table']}",
+        holidays=f"{silver}.{h['holidays_table']}",
+        holiday_country=h["country_code"],
         target=target,
         dq_table=f"{catalog}.{g['dq_schema']}.{g['dq_table']}",
         start=start,

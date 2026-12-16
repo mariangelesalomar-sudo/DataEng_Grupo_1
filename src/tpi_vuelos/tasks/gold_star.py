@@ -2,7 +2,7 @@
 
 Reemplaza las dimensiones completas y la tabla de hechos en el rango de fechas de la corrida
 (re-ejecutable sin duplicar). Si algún control bloqueante falla (integridad referencial, clave
-única, filas distintas de silver), no escribe nada. Con --dry-run muestra los controles sin escribir.
+única, filas distintas de silver, años sin feriados nacionales), no escribe nada. Con --dry-run muestra los controles sin escribir.
 
 Uso (local con Databricks Connect, o desde el Job):
     python jobs/gold_star.py --dry-run
@@ -56,7 +56,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if value
     }
     cfg = load_config(overrides=overrides)
-    env, f, w, g = cfg["environment"], cfg["flights"], cfg["weather"], cfg["gold"]
+    env, f, w, g, h = cfg["environment"], cfg["flights"], cfg["weather"], cfg["gold"], cfg["holidays"]
     catalog = env["catalog"]
     start = date.fromisoformat(cfg["run"]["start_date"])
     end = date.fromisoformat(cfg["run"]["end_date"])
@@ -75,6 +75,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         airports=f"{silver}.{f['silver_airports_table']}",
         weather_hourly=f"{silver}.{w['hourly_table']}",
         weather_airports=f"{silver}.{w['airports_table']}",
+        holidays=f"{silver}.{h['holidays_table']}",
+        holiday_country=h["country_code"],
         target=target,
         dq_table=f"{catalog}.{g['dq_schema']}.{g['dq_table']}",
         start=start,

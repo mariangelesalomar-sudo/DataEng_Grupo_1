@@ -39,7 +39,7 @@ Repositorio: `github.com/mariangelesalomar-sudo/DataEng_Grupo_1`. Workspace: `ad
 Construimos en Azure Databricks un pipeline Medallion (bronze → silver → gold) sobre los 5,8 millones de vuelos domésticos de EE.UU. de 2015. Lo enriquecimos con el clima horario de Open-Meteo para los 50 aeropuertos de origen con más vuelos. El pipeline publica dos productos:
 
 - **Gold A**, un modelo estrella (`fact_flights` y cuatro dimensiones), para responder **cuándo, dónde y con qué clima se retrasan los vuelos**. Tiene 5.817.981 vuelos programados, incluidos cancelados y desviados, y las 3 consultas de la consigna.
-- **Gold B**, la tabla `ml_flight_delay_training`, para predecir **si un vuelo llegará con 15 minutos o más de retraso**. Tiene 4.636.251 vuelos completados, 40 predictoras disponibles antes de la salida programada y una partición temporal train / validation / test.
+- **Gold B**, la tabla `ml_flight_delay_training`, para predecir **si un vuelo llegará con 15 minutos o más de retraso**. Tiene 4.636.251 vuelos completados, 42 predictoras disponibles antes de la salida programada y una partición temporal train / validation / test.
 
 Las decisiones más importantes son estas:
 
@@ -148,7 +148,7 @@ No hizo falta volver a llamar a la API del clima. `vuelos_grupo_1_old` queda com
 |---|---|---|---|
 | **F1** · Kaggle, *2015 Flight Delays and Cancellations* | `flights.csv` (5.819.079 filas), `airlines.csv` (14) y `airports.csv` (322) | Descarga manual y subida al volumen `bronze.flights_raw` | ✅ |
 | **F2** · Open-Meteo Historical Weather API (ERA5) | Clima horario por coordenadas: temperatura, precipitación, nieve, viento, ráfagas y nubosidad | API REST, sin clave | ✅ |
-| **F3** · Nager.Date | Feriados federales de 2015 | API REST, sin clave | ⏳ opcional, en curso |
+| **F3** · Nager.Date (opcional) | Feriados de EE.UU. de 2014 a 2016; Gold usa los 10 nacionales | API REST, sin clave | ✅ |
 
 **Datos de clima (D1 y D2).** Son de **reanálisis ERA5**, en una grilla de unos 25 km: aproximan el clima de la zona del aeropuerto, no lo que mide la estación. La precipitación y la nieve son la suma de la **hora anterior**, y las ráfagas, el máximo de la hora anterior. La temperatura, el viento y la nubosidad son de la hora en punto. Por eso cada vuelo toma el clima de su hora de salida programada **redondeada hacia abajo** (un vuelo de las 14:35 usa el registro de las 14:00): todo ese dato ya ocurrió antes de la salida.
 
@@ -244,7 +244,7 @@ erDiagram
 | Tabla | Grano | Clave | Filas |
 |---|---|---|---|
 | `fact_flights` | Un vuelo programado, incluidos cancelados y desviados | `flight_id` | 5.817.981 |
-| `dim_date` | Un día | `date_key` (yyyymmdd) | 365 |
+| `dim_date` | Un día, con los feriados nacionales (D37) | `date_key` (yyyymmdd) | 365 |
 | `dim_airline` | Una aerolínea | `airline_key` | 14 + desconocida |
 | `dim_airport` | Un aeropuerto, en los roles de origen y destino | `airport_key` | 322 + desconocido |
 | `dim_weather` | Una combinación de categorías de clima | `weather_key` | 48 + "Sin dato" |
@@ -273,6 +273,7 @@ erDiagram
 Para el viento sostenido no usamos el umbral del NWS (unos 50 km/h): con datos de grilla, que suavizan el viento, la categoría "Fuerte" quedaría casi vacía. Los umbrales están en `config/base.toml`, sección `[gold]`.
 
 - **Vuelos sin clima (D24).** Los vuelos de orígenes fuera del top 50 quedan en la tabla de hechos con `weather_key = -1`. Excluirlos habría roto las consultas 1 y 3, que no dependen del clima.
+- **Feriados (D37).** `dim_date` marca los feriados nacionales de EE.UU. (F3) en su fecha observada, con su nombre y los días al feriado más cercano. Gold B usa el mismo calendario.
 
 ### 7.3 Las 3 consultas
 
@@ -391,7 +392,7 @@ Cada motivo se guarda en `gold.ml_flight_delay_training_exclusions`, con una ent
 
 | Grupo | Columnas | Por qué se conoce antes de la salida |
 |---|---|---|
-| Calendario | mes, día del mes, día de la semana, semana del año, fin de semana | Fecha del vuelo |
+| Calendario | mes, día del mes, día de la semana, semana del año, fin de semana; feriado nacional y días al feriado más cercano (D37) | Fecha del vuelo; los feriados se publican con años de anticipación |
 | Ruta y programación | aerolínea, origen, destino, ruta, distancia, duración programada, horas de salida y llegada programadas, si cruza la medianoche | Horario publicado |
 | Congestión programada | salidas programadas desde el origen en esa hora y ese día | Horario publicado; incluye los vuelos que después se cancelaron, porque la cancelación se sabe recién después |
 | Clima en el origen | las 6 variables y las 4 categorías de Gold A | Supuesto de pronóstico perfecto |
@@ -436,7 +437,7 @@ Usamos las demoras de otros vuelos aunque `ARRIVAL_DELAY` esté prohibida como p
 
 ### 8.8 Documentación (D32)
 
-El diccionario de datos se escribe una sola vez en el código (`dictionary()` en `src/tpi_vuelos/gold/ml_training.py`). Tiene nombre, tipo, rol, descripción, origen y momento de disponibilidad de cada una de las 47 columnas, y de ahí salen tres cosas:
+El diccionario de datos se escribe una sola vez en el código (`dictionary()` en `src/tpi_vuelos/gold/ml_training.py`). Tiene nombre, tipo, rol, descripción, origen y momento de disponibilidad de cada una de las 49 columnas, y de ahí salen tres cosas:
 
 - los **comentarios de Unity Catalog** de cada columna;
 - la tabla `gold.ml_flight_delay_training_dictionary`;
@@ -575,7 +576,6 @@ El repositorio está conectado al workspace como Git folder, y el Job ejecuta el
 
 ## 12. Trabajo futuro
 
-- **F3, feriados (opcional):** agregar a `dim_date` y a Gold B si el día es feriado y la distancia al feriado más cercano.
 - **Modelo base (opcional):** entrenarlo con MLflow en un cluster clásico con runtime de ML, con pesos por clase, PR-AUC y ROC-AUC sobre `test`, y validación *walk-forward*.
 - **Rotación del avión:** los tramos previos del mismo avión, si se puede suponer conocida la asignación.
 - **Otros años:** el clima ya está parametrizado por fechas (D12). Para vuelos recientes habría que reemplazar F1 por las descargas mensuales del BTS.
