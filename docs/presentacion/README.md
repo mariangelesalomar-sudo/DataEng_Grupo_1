@@ -42,5 +42,4 @@ Abajo a la izquierda de cada slide dice quién habla. En la última slide de cad
 ## Antes de presentar
 
 - **Slide 21:** falta la captura de la corrida fallida y su repair run, y la duración y el costo de la corrida completa. Están marcados en rojo.
-- **El DAG de la slide 20** es anterior a las tareas de feriados. Si hay una captura nueva, reemplazar `docs/img/job_dag.png`.
 - **Para cambiar un texto:** buscar el título de la slide en `index.html`. El speech de cada slide está dentro de su `<aside class="notes">`.

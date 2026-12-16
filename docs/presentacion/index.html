@@ -731,14 +731,14 @@
       <div class="blk blue"><h3>En paralelo</h3><p>Gold A y Gold B se hacen al mismo tiempo. Cómputo serverless: se paga mientras trabaja.</p></div>
     </div>
     <div class="fill col" style="gap:8px; justify-content:center">
-      <img class="shot" src="../img/job_dag.png" alt="DAG del Job tpi_vuelos_pipeline: de bronze_flights a gold_star, gold_queries y gold_ml_training">
-      <p class="small muted">Captura previa a sumar las 2 tareas de feriados.</p>
+      <img class="shot" src="../img/job_dag.png" alt="DAG del Job tpi_vuelos_pipeline con las 11 tareas: de bronze_flights y bronze_holidays a gold_star, gold_queries y gold_ml_training">
+      <p class="small muted">Las 11 tareas. Los feriados no esperan a nadie: arrancan junto con bronze_flights.</p>
     </div>
   </div>
   <aside class="notes">
     <p>Todo lo que contaron mis compañeros lo corre un Lakeflow Job. Es como el programa de un lavarropas: apretás un botón y hace todos los pasos en orden, solo.</p>
     <p>No lo armamos a mano: está escrito en un archivo del repositorio, así que se revisa como cualquier código y se puede recrear con un comando. Cada vez que corre, trae el código de GitHub.</p>
-    <p><em>[Señalar el dibujo]</em> Cada caja es una tarea y las flechas dicen qué espera a qué. Lo que no depende entre sí corre en paralelo: por ejemplo, Gold A y Gold B se hacen al mismo tiempo. Y usamos cómputo serverless, que se paga solo mientras trabaja.</p>
+    <p><em>[Señalar el dibujo]</em> Cada caja es una tarea y las flechas dicen qué espera a qué. Son 11 tareas. Lo que no depende entre sí corre en paralelo: los feriados arrancan junto con los vuelos, y Gold A y Gold B se hacen al mismo tiempo. Y usamos cómputo serverless, que se paga solo mientras trabaja.</p>
   </aside>
 </section>
 
