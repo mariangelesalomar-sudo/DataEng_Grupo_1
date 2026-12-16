@@ -527,8 +527,19 @@ En `silver.dq_results`, con `quality.py` (el mismo módulo que vuelos y Gold):
 - **En el Job,** `gold_star` y `gold_ml_training` esperan a `silver_holidays`.
 - **Columnas nuevas en una tabla que ya existe.** Gold B se reemplaza por rango (`replaceWhere`), y Delta no acepta columnas nuevas en ese modo. `tables.replace_where` primero las suma con `ALTER TABLE … ADD COLUMNS`, en la misma posición que en el código. Si una corrida no cubre todo el año, las filas de fuera del rango quedan con esas columnas en nulo hasta reprocesarlas. `dim_date` no tiene este problema: se reemplaza completa.
 
+### D38. Dashboard en Databricks AI/BI
+
+- **Por qué AI/BI y no Power BI:**
+  - Lee las tablas de Unity Catalog donde ya están, con los mismos permisos.
+  - Se versiona en el repo y se despliega como un bundle, igual que el Job.
+  - No pide licencias ni instalar nada.
+  - Power BI suma un conector, una cuenta y un archivo `.pbix` que no se puede revisar en un PR.
+- **Bundle aparte** (`dashboard/databricks.yml`): un error del dashboard no frena el despliegue del Job.
+- **Las consultas 2 y 3 son los mismos `.sql` que corre el Job**, y la página de demoras recalcula la consulta 1 vuelo a vuelo para poder filtrar. `dashboard/generar.py` arma el `.json` y un test avisa si quedó viejo.
+- **Costo:** el deploy no gasta. El SQL Warehouse gasta solo mientras alguien mira el dashboard: el más chico, serverless, con apagado automático.
+
 ---
 
 ## Pendiente
 
-- Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.
+- Dashboard: desplegarlo y publicarlo para la cátedra. Ver `dashboard/README.md`.

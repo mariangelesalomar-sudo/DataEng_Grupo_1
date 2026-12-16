@@ -41,9 +41,9 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 | Silver referencia (aerolíneas y aeropuertos) | ✅ cargado en Databricks (D20): 14 aerolíneas, 322 aeropuertos | `silver.airlines`, `silver.airports` |
 | Gold A (estrella + 3 consultas) | ✅ cargado en Databricks (D21 a D25): 5.817.981 vuelos, controles bloqueantes en 0, las 3 consultas guardadas | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
 | Gold B (dataset de ML) | ✅ cargado en Databricks (D26 a D32): 4.636.251 vuelos (train 3.109.074 · validation 767.542 · test 759.635), controles bloqueantes en 0 | `gold.ml_flight_delay_training`, `gold.ml_flight_delay_training_dictionary`, `gold.ml_flight_delay_training_exclusions` |
-| Feriados (F3, opcional) | ✅ cargado en Databricks (D34 a D36): 2014 a 2016, 14 feriados por año (10 nacionales), controles en 0. Gold A (`dim_date`) y Gold B usan los nacionales (D37); falta volver a correr Gold en Databricks | `bronze.holidays_raw`, `silver.holidays` |
+| Feriados (F3, opcional) | ✅ cargado en Databricks (D34 a D36): 2014 a 2016, 14 feriados por año (10 nacionales), controles en 0. Gold A (`dim_date`) y Gold B usan los nacionales (D37), ya cargados en Databricks | `bronze.holidays_raw`, `silver.holidays` |
 | Lakeflow Job desde el repo | 🟡 definido en `databricks.yml` (D33) y desplegado (`tpi_vuelos_pipeline`); corrida completa exitosa el 16/12/2026 con las 9 tareas, antes de los feriados (6 min 51 s). Falta redesplegar con las 11 y la *repair run* | — |
-| Dashboard | ⏳ a decidir (Databricks AI/BI o Power BI) | — |
+| Dashboard | 🟡 armado en Databricks AI/BI (D38), en `dashboard/`. Falta desplegarlo y publicarlo | — |
 
 ### Próximos pasos
 
@@ -72,6 +72,7 @@ src/tpi_vuelos/         paquete Python
   tasks/                tareas con argumentos (lo que corre el Job)
 jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
 tests/                  tests unitarios (pytest), corren sin Databricks
+dashboard/              dashboard de Databricks AI/BI: bundle aparte, generar.py arma el .json (ver su README)
 docs/decisiones.md      decisiones de diseño, base del informe
 docs/arquitectura.md    arquitectura, infraestructura de Azure y evidencias
 docs/gold_b_diccionario.md  diccionario de datos de Gold B (anexo del informe; se genera del código)
