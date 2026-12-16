@@ -247,10 +247,11 @@ No anotar acá claves, tokens ni secretos: con el Access Connector no hacen falt
 
 ## 7. Evidencias para el informe
 
-- [ ] Captura del Resource Group con sus recursos (workspace, Storage Account, Access Connector) y sus etiquetas.
-- [ ] Captura de la Storage Account con *hierarchical namespace* activado y el rol asignado al Access Connector.
-- [ ] Captura de la External Location con **Test connection** OK.
-- [ ] Resultado de `DESCRIBE CATALOG EXTENDED vuelos_grupo_1` mostrando la ubicación en nuestra ADLS.
+- [x] Captura del Resource Group con sus recursos (workspace, Storage Account, Access Connector) y sus etiquetas: `docs/img/azure_rg_overview.png` y `docs/img/azure_rg_tags.png`, en la sección 3.4 del informe.
+- [x] Captura de la Storage Account con *hierarchical namespace* activado: `docs/img/azure_storage_hns.png`.
+- [x] Captura del rol asignado al Access Connector sobre la Storage Account: `docs/img/azure_storage_iam.png`.
+- [x] Captura de la External Location con **Test connection** OK: `docs/img/uc_external_location_test.png`.
+- [x] Ubicación del catálogo en nuestra ADLS (pestaña *Details*, equivalente a `DESCRIBE CATALOG EXTENDED vuelos_grupo_1`): `docs/img/uc_catalog_details.png`.
 - [ ] Captura del Git folder en el workspace conectado al repo.
 - [ ] Los `GRANT` a la cátedra.
-- [ ] El DAG del Job, cuando esté armado.
+- [x] El DAG del Job: `docs/img/job_dag.png`, en la sección 9.4 del informe.

@@ -114,10 +114,31 @@ No hizo falta volver a llamar a la API del clima. `vuelos_grupo_1_old` queda com
 - **File Events.** El *Test connection* de la External Location da verde en lectura, escritura, listado y borrado. Solo falla *File Events*, porque Event Grid no está registrado en la suscripción de estudiante. El pipeline no lo usa: sirve para ingestas por notificación de archivos (Auto Loader).
 - **Guía para recrear la infraestructura desde cero:** [`docs/arquitectura.md`](arquitectura.md), sección 4.
 
-> ⏳ **A completar (evidencias):**
-> - capturas del Resource Group con sus etiquetas, de la Storage Account con *hierarchical namespace*, y de la External Location con *Test connection*;
-> - el resultado de `DESCRIBE CATALOG EXTENDED vuelos_grupo_1`;
-> - los `GRANT` de lectura a la cátedra.
+### 3.4 Evidencias
+
+**Resource Group.** Los tres recursos del TP están en `rg-datos-curso`: el workspace, la Storage Account y el Access Connector. El Resource Group tiene las etiquetas `proyecto=tpi-vuelos`, `equipo=grupo-1` y `materia=data-engineering`, que también tienen los tres recursos y el Job. Así el gasto del proyecto se puede filtrar en *Cost Management*.
+
+![Resource Group rg-datos-curso: etiquetas y recursos](img/azure_rg_overview.png)
+
+![Etiquetas del Resource Group](img/azure_rg_tags.png)
+
+**Storage Account.** `lunamcdde` es ADLS Gen2: tiene *Hierarchical namespace* activado, que es lo que la distingue de un Blob Storage común y permite carpetas reales y permisos por carpeta. Es StorageV2 Standard con redundancia local (LRS), en Chile Central, y el acceso anónimo está deshabilitado.
+
+![Storage Account lunamcdde con hierarchical namespace activado](img/azure_storage_hns.png)
+
+**Acceso sin claves.** El Access Connector `acd-luna` es una identidad administrada de Azure. Tiene el rol **Storage Blob Data Contributor** sobre `lunamcdde`: lee, escribe y borra datos, y es el rol que usa la Storage Credential de Unity Catalog. Databricks entra al storage con esa identidad, sin claves ni secretos en el código ni en el workspace.
+
+![Roles sobre lunamcdde: acd-luna con Storage Blob Data Contributor](img/azure_storage_iam.png)
+
+**External Location.** `el_tpi_vuelos` apunta al contenedor `tp-vuelos-grupo1` de `lunamcdde` con la Storage Credential del Access Connector. El *Test connection* confirma que Unity Catalog puede leer, listar, escribir y borrar, y que el storage tiene *hierarchical namespace*. Solo falla *File Events Read*, porque Event Grid no está registrado en la suscripción de estudiante (ver 3.3). El pipeline no usa eventos de archivos.
+
+![Test connection de la External Location el_tpi_vuelos](img/uc_external_location_test.png)
+
+**Catálogo en nuestra ADLS.** `vuelos_grupo_1` es un catálogo administrado (`MANAGED_CATALOG`) cuyo *Storage Root* es `abfss://tp-vuelos-grupo1@lunamcdde.dfs.core.windows.net/vuelos_grupo_1`. Las tablas que crea el pipeline se guardan en nuestra Storage Account y no en el almacenamiento por defecto del workspace. Es el resultado de la mudanza de la sección 3.2. La captura es la pestaña *Details* del Catalog Explorer, que muestra lo mismo que `DESCRIBE CATALOG EXTENDED vuelos_grupo_1` sin prender cómputo.
+
+![Detalles del catálogo vuelos_grupo_1: Storage Root en lunamcdde](img/uc_catalog_details.png)
+
+> ⏳ **A completar (evidencias):** los `GRANT` de lectura a la cátedra, cuando se sepa qué usuario usará.
 
 ---
 
@@ -429,8 +450,15 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 
 ### 9.4 Evidencias
 
+**El Job desplegado.** `databricks bundle deploy` creó `tpi_vuelos_pipeline` en el workspace a partir de `databricks.yml`. Databricks lo muestra como *Managed by Declarative Automation Bundles*: no se edita a mano en la interfaz, se cambia en el repo y se vuelve a desplegar. Cada tarea es un archivo de `jobs/` tomado de Git, y el DAG es el de la sección 9.1:
+
+- `bronze_flights` alimenta las tres ramas: el clima (`weather_airports`, `bronze_weather` y `silver_weather`), `silver_flights` y `silver_reference`.
+- `gold_star` espera a los tres silver, y `gold_queries` va después.
+- `gold_ml_training` necesita solo `silver_flights` y `silver_weather`: corre en paralelo con `gold_star`.
+
+![DAG del Lakeflow Job tpi_vuelos_pipeline](img/job_dag.png)
+
 > ⏳ **A completar:**
-> - el DAG del Job;
 > - una corrida fallida a propósito y su *repair run*, que re-ejecuta solo lo necesario;
 > - una corrida completa y exitosa, con su duración y costo estimado.
 

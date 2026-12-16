@@ -41,7 +41,7 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 | Silver referencia (aerolíneas y aeropuertos) | ✅ cargado en Databricks (D20): 14 aerolíneas, 322 aeropuertos | `silver.airlines`, `silver.airports` |
 | Gold A (estrella + 3 consultas) | ✅ cargado en Databricks (D21 a D25): 5.817.981 vuelos, controles bloqueantes en 0, las 3 consultas guardadas | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
 | Gold B (dataset de ML) | ✅ cargado en Databricks (D26 a D32): 4.636.251 vuelos (train 3.109.074 · validation 767.542 · test 759.635), controles bloqueantes en 0 | `gold.ml_flight_delay_training`, `gold.ml_flight_delay_training_dictionary`, `gold.ml_flight_delay_training_exclusions` |
-| Lakeflow Job desde el repo | 🟡 definido en `databricks.yml` (D33); falta desplegarlo, correrlo y demostrar la *repair run* | — |
+| Lakeflow Job desde el repo | 🟡 definido en `databricks.yml` (D33) y desplegado (`tpi_vuelos_pipeline`); falta la corrida completa y la *repair run* | — |
 | Dashboard | ⏳ a decidir (Databricks AI/BI o Power BI) | — |
 
 ### Próximos pasos
