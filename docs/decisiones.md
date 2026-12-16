@@ -435,6 +435,39 @@ Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
 
 ---
 
+## Lakeflow Job
+
+### D33. El Job como Asset Bundle, desde el repo
+
+- **Definición en el repo:** el Job está escrito en [`databricks.yml`](../databricks.yml), como Databricks Asset Bundle. Se crea o actualiza con `databricks bundle deploy`.
+  - **Descartado:** armarlo a mano en la interfaz. No quedaría versionado, no se revisa en un PR y, si se rompe, hay que rehacerlo con clics.
+- **Código desde GitHub:** `git_source` sobre la rama `main` y tareas `spark_python_task` con `source: GIT`. Cada corrida clona `main` y ejecuta los archivos de `jobs/`; no hay copias del código en el workspace.
+- **Tareas y dependencias:** las 9 de `jobs/` del pipeline, con el DAG de la sección 9.1 del informe, más las 2 de feriados (D34), que no dependen de ninguna otra. Gold B (`gold_ml_training`) no depende de Gold A: corre en paralelo con `gold_star`.
+- **Parámetros:** `catalog`, `start_date` y `end_date` a nivel de Job, con los valores de `config/base.toml` como default. `--batch-id` recibe `{{job.run_id}}`. Cada tarea recibe solo los parámetros que acepta: `bronze_flights` y `silver_reference` no toman fechas (sus fuentes son archivos estáticos que se reemplazan completos), y `weather_airports` y `gold_queries` tampoco toman `--batch-id`.
+- **`weather_airports` con `--top-n all`:** deja los 322 aeropuertos que ya están cargados. La consigna pide clima para los 50 orígenes con más vuelos, y eso lo aplica Gold con `rank <= 50` (D24). Con el default de la config (50), la tabla bajaría a 50 filas sin cambiar ningún resultado de Gold.
+- **Cómputo:** serverless, con un único entorno (versión 2, Python 3.11) y sin bibliotecas extra, porque el paquete usa solo la biblioteca estándar.
+  - **Descartado:** un job cluster. Tarda varios minutos en arrancar y se paga desde que arranca hasta que termina, aunque esté esperando a la API; serverless se cobra por uso.
+- **Reintentos y tiempos límite:**
+
+  | Tareas | Reintentos | Espera | Tiempo límite |
+  |---|---|---|---|
+  | `bronze_weather` | 2 | 15 min | 60 min |
+  | Resto | 1 | 1 min | 15 a 45 min, según la tarea |
+  | Corrida completa | — | — | 3 h, con aviso a la 1,5 h |
+
+  `bronze_weather` tiene más reintentos y espera más porque el límite de Open-Meteo se cuenta por hora. En el resto, un reintento cubre cortes pasajeros del cómputo. Más reintentos no tienen sentido: si falla un control de calidad bloqueante, el resultado del reintento va a ser el mismo.
+- **Una corrida a la vez:** `max_concurrent_runs: 1` con cola. Dos corridas simultáneas escribirían las mismas tablas.
+- **Notificaciones:** correo ante un fallo o si la corrida pasa la 1,5 h. El correo no se versiona: es la variable `notification_email`, que se pasa al desplegar.
+- **Etiquetas de costo:** `proyecto=tpi-vuelos`, `equipo=grupo-1` y `materia=data-engineering`, las mismas que los recursos de Azure. Así el gasto del Job se puede atribuir.
+- **Trigger manual:** solo corre cuando alguien aprieta *Run*, porque el crédito es limitado.
+  - **En producción:** un schedule mensual, al publicarse los datos del mes, con `start_date` y `end_date` de ese mes.
+- **Control en los tests:** [`tests/test_job_bundle.py`](../tests/test_job_bundle.py) lee el YAML y verifica que:
+  - cada archivo de `jobs/` esté en el Job;
+  - cada tarea acepte los parámetros que le pasa el Job;
+  - las dependencias existan y no formen ciclos.
+
+---
+
 ## F3 · Feriados (Nager.Date, opcional)
 
 | Capa | Tabla | Grano |
@@ -444,7 +477,7 @@ Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
 
 Tareas: `bronze_holidays` → `silver_holidays`. No dependen de ninguna otra: en el Job pueden correr en paralelo con el resto. Código en `src/tpi_vuelos/holidays/`, parámetros en `config/base.toml` (`[holidays]`).
 
-### D33. Fuente y Bronze
+### D34. Fuente y Bronze
 
 - **Fuente:** API v3 de [Nager.Date](https://date.nager.at), `GET /api/v3/PublicHolidays/{año}/US`. Es gratis, sin API key, y una llamada trae el año completo. Es la tercera fuente que la consigna propone como opcional.
 - **Bronze igual que el clima:** una fila por país y año con la respuesta **tal cual** (`response_json`) y el linaje común. Si cambia Silver, se reprocesa sin volver a llamar.
@@ -453,7 +486,7 @@ Tareas: `bronze_holidays` → `silver_holidays`. No dependen de ninguna otra: en
 - **Errores:** a `bronze.ingestion_errors` (la tabla común) y la tarea termina en error, para poder hacer *repair run*. Para llamar a la API se reusa `fetch_json` del clima (reintentos ante 429, 5xx y cortes de red).
 - **Años:** los del rango de la corrida **más uno a cada lado** (2015 → 2014, 2015 y 2016). Para la distancia al feriado más cercano, un vuelo del 2 de enero necesita Navidad del año anterior, y uno del 30 de diciembre el Año Nuevo siguiente. Son 2 llamadas más.
 
-### D34. Silver: un feriado por fila, y cuáles usa Gold
+### D35. Silver: un feriado por fila, y cuáles usa Gold
 
 - **Clave:** (`country_code`, `holiday_date`, `name`). Un mismo día puede tener más de un feriado, sobre todo los estatales.
 - **Se guardan todos los feriados**, también los que rigen solo en algunos estados (`is_national = false`, con los estados en `states`). Así no se pierde información de la fuente.
@@ -464,7 +497,7 @@ Tareas: `bronze_holidays` → `silver_holidays`. No dependen de ninguna otra: en
 - **Fecha:** la que informa Nager.Date, con `try_cast`. Una fecha mal formada queda en nulo y la frena un control, en vez de romper la tarea con ANSI.
 - **Re-ejecutable:** reemplaza solo el país y los años de la corrida (`replaceWhere`).
 
-### D35. Controles de calidad
+### D36. Controles de calidad
 
 En `silver.dq_results`, con `quality.py` (el mismo módulo que vuelos y Gold):
 

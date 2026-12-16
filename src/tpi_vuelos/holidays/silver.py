@@ -4,7 +4,7 @@ De bronze.holidays_raw (una lista JSON por país y año) a silver.holidays:
 - Grano: un feriado. Clave: (country_code, holiday_date, name); un mismo día puede tener más de
   un feriado (sobre todo los que rigen solo en algunos estados). Si Nager repite un feriado con
   distinto alcance o tipo, las entradas se juntan en una fila (source_entries dice cuántas).
-- is_national = el "global" de Nager: rige en todo el país. Gold usa solo estos (D34): un vuelo
+- is_national = el "global" de Nager: rige en todo el país. Gold usa solo estos (D35): un vuelo
   cruza estados y un feriado estatal no afecta a todo el tráfico.
 - Se guardan todos (también los estatales, con sus estados en `states`), para no perder la fuente.
 - Re-ejecutable: reemplaza los años de la corrida (replaceWhere por país y año).
@@ -92,7 +92,7 @@ entries AS (
 )
 -- Nager repite un feriado cuando cambia su alcance o tipo según el estado (p. ej. Columbus Day:
 -- "Public" en algunos estados y "Bank" en todo el país). Se juntan en una fila por
--- (país, fecha, nombre): nacional si alguna entrada lo es, y la unión de estados y tipos (D34).
+-- (país, fecha, nombre): nacional si alguna entrada lo es, y la unión de estados y tipos (D35).
 SELECT
   country_code,
   holiday_date,

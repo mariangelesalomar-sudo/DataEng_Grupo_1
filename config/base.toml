@@ -116,7 +116,7 @@ history_from_days_before = 30
 history_to_days_before = 2
 
 [holidays]
-# F3 (opcional): feriados públicos de Nager.Date, API v3, gratis y sin API key (D33 a D35).
+# F3 (opcional): feriados públicos de Nager.Date, API v3, gratis y sin API key (D34 a D36).
 # GET {base_url}/{año}/{país}: una llamada trae un año completo.
 base_url = "https://date.nager.at/api/v3/PublicHolidays"
 country_code = "US"

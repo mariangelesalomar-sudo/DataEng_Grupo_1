@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pyyaml>=6"]   # pyyaml: el test que compara databricks.yml con el código
 # Solo para correr las tareas desde la máquina local contra el workspace (Databricks Connect).
 # La versión tiene que ser compatible con el cómputo serverless del workspace.
 connect = ["databricks-connect"]

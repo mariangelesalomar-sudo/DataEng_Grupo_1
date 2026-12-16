@@ -69,7 +69,7 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 
 ## Feriados (F3, opcional)
 
-- `bronze.holidays_raw` (una respuesta JSON de Nager.Date por país y año, MERGE por `country_code`, `year`) y `silver.holidays` (un feriado por fila, clave `country_code`, `holiday_date`, `name`). Código en `src/tpi_vuelos/holidays/`, config `[holidays]`, decisiones D33 a D35.
+- `bronze.holidays_raw` (una respuesta JSON de Nager.Date por país y año, MERGE por `country_code`, `year`) y `silver.holidays` (un feriado por fila, clave `country_code`, `holiday_date`, `name`). Código en `src/tpi_vuelos/holidays/`, config `[holidays]`, decisiones D34 a D36.
 - Se piden los años del rango más uno a cada lado (2014 a 2016), para la distancia al feriado más cercano en los bordes del año.
 - **Gold usa solo los nacionales** (`is_national = true`). Sumarlos a `dim_date` y a Gold B está pendiente (sin fuga: se conocen de antemano).
 
