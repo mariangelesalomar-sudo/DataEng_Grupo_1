@@ -526,9 +526,9 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 - `gold_star` espera a los cuatro silver, y `gold_queries` va después.
 - `gold_ml_training` necesita `silver_flights`, `silver_weather` y `silver_holidays`: corre en paralelo con `gold_star`.
 
-![DAG del Lakeflow Job tpi_vuelos_pipeline](img/job_dag.png)
+![DAG del Lakeflow Job tpi_vuelos_pipeline, con las 11 tareas](img/job_dag.png)
 
-> ⏳ **A completar:** reemplazar la captura del DAG por la del Job desplegado con los feriados (11 tareas).
+En la captura, Databricks dibuja `bronze_holidays` en la tercera columna para ordenar el gráfico, pero no depende de ninguna tarea: arranca junto con `bronze_flights`.
 
 **Corrida completa.**
 
