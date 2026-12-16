@@ -1,0 +1,242 @@
+# Lakeflow Job del TPI Vuelos (Grupo 1), como Databricks Asset Bundle (D33 en docs/decisiones.md).
+#
+# El Job clona la rama main de GitHub (git_source) y corre los puntos de entrada de jobs/.
+# No hay lógica acá: solo qué tarea corre, en qué orden, con qué parámetros y qué pasa si falla.
+#
+#   databricks bundle validate                     # revisa el archivo; no crea nada
+#   databricks bundle deploy                       # crea o actualiza el Job en el workspace (no lo corre)
+#   databricks bundle run tpi_vuelos_pipeline      # lo corre (¡gasta crédito!)
+#
+# La dirección del workspace no se versiona: la toma del perfil del CLI o de DATABRICKS_HOST.
+# El correo de las notificaciones tampoco: ver la variable notification_email más abajo.
+
+bundle:
+  name: tpi_vuelos
+
+variables:
+  notification_email:
+    description: >-
+      Correo que recibe los avisos de fallo y de demora. Se pasa al desplegar
+      (databricks bundle deploy --var="notification_email=...") o en
+      .databricks/bundle/grupo1/variable-overrides.json, que no se versiona.
+
+targets:
+  grupo1:
+    default: true
+
+resources:
+  jobs:
+    tpi_vuelos_pipeline:
+      name: tpi_vuelos_pipeline
+      description: >-
+        Pipeline Medallion de vuelos domésticos 2015: bronze, silver y gold (A y B) en el
+        catálogo vuelos_grupo_1. Código: rama main del repo. Ver docs/informe.md, sección 9.
+
+      # El código sale del repo, no de copias en el workspace.
+      git_source:
+        git_url: https://github.com/mariangelesalomar-sudo/DataEng_Grupo_1
+        git_provider: gitHub
+        git_branch: main
+
+      # Pisan config/base.toml. Se cambian al lanzar una corrida, sin tocar código.
+      parameters:
+        - name: catalog
+          default: vuelos_grupo_1
+        - name: start_date
+          default: "2015-01-01"
+        - name: end_date
+          default: "2015-12-31"
+
+      # Trigger manual: sin schedule, solo corre cuando alguien aprieta Run (crédito limitado).
+      # En producción sería mensual, al publicarse los datos del mes (ver D33).
+
+      # Dos corridas a la vez escribirían las mismas tablas: la segunda espera en cola.
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+
+      # Tope de la corrida completa y aviso si tarda de más.
+      timeout_seconds: 10800
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 5400
+
+      email_notifications:
+        on_failure:
+          - ${var.notification_email}
+        on_duration_warning_threshold_exceeded:
+          - ${var.notification_email}
+      notification_settings:
+        no_alert_for_skipped_runs: true
+
+      # Para atribuir el gasto en la factura de Azure (las mismas etiquetas que los recursos).
+      tags:
+        proyecto: tpi-vuelos
+        equipo: grupo-1
+        materia: data-engineering
+
+      # Cómputo serverless. El paquete solo usa la biblioteca estándar: no hay dependencias.
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "2"
+
+      tasks:
+        # ---------- Bronze ----------
+        - task_key: bronze_flights
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/bronze_flights.py
+            source: GIT
+            parameters: ["--catalog", "{{job.parameters.catalog}}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 1800
+
+        # Ranking de aeropuertos por vuelos: necesita bronze.flights.
+        # --top-n all deja los 322 aeropuertos cargados; Gold usa rank <= 50 (D33).
+        - task_key: weather_airports
+          depends_on:
+            - task_key: bronze_flights
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/weather_airports.py
+            source: GIT
+            parameters: ["--catalog", "{{job.parameters.catalog}}", "--top-n", "all"]
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 900
+
+        # Saltea los meses ya cargados. Más reintentos y espera larga: los 429 de Open-Meteo
+        # se cuentan por hora.
+        - task_key: bronze_weather
+          depends_on:
+            - task_key: weather_airports
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/bronze_weather.py
+            source: GIT
+            parameters:
+              - "--catalog"
+              - "{{job.parameters.catalog}}"
+              - "--start-date"
+              - "{{job.parameters.start_date}}"
+              - "--end-date"
+              - "{{job.parameters.end_date}}"
+              - "--batch-id"
+              - "{{job.run_id}}"
+          max_retries: 2
+          min_retry_interval_millis: 900000
+          timeout_seconds: 3600
+
+        # ---------- Silver ----------
+        - task_key: silver_weather
+          depends_on:
+            - task_key: bronze_weather
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/silver_weather.py
+            source: GIT
+            parameters:
+              - "--catalog"
+              - "{{job.parameters.catalog}}"
+              - "--start-date"
+              - "{{job.parameters.start_date}}"
+              - "--end-date"
+              - "{{job.parameters.end_date}}"
+              - "--batch-id"
+              - "{{job.run_id}}"
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 1800
+
+        - task_key: silver_flights
+          depends_on:
+            - task_key: bronze_flights
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/silver_flights.py
+            source: GIT
+            parameters:
+              - "--catalog"
+              - "{{job.parameters.catalog}}"
+              - "--start-date"
+              - "{{job.parameters.start_date}}"
+              - "--end-date"
+              - "{{job.parameters.end_date}}"
+              - "--batch-id"
+              - "{{job.run_id}}"
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 1800
+
+        - task_key: silver_reference
+          depends_on:
+            - task_key: bronze_flights
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/silver_reference.py
+            source: GIT
+            parameters: ["--catalog", "{{job.parameters.catalog}}", "--batch-id", "{{job.run_id}}"]
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 900
+
+        # ---------- Gold ----------
+        - task_key: gold_star
+          depends_on:
+            - task_key: silver_flights
+            - task_key: silver_weather
+            - task_key: silver_reference
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/gold_star.py
+            source: GIT
+            parameters:
+              - "--catalog"
+              - "{{job.parameters.catalog}}"
+              - "--start-date"
+              - "{{job.parameters.start_date}}"
+              - "--end-date"
+              - "{{job.parameters.end_date}}"
+              - "--batch-id"
+              - "{{job.run_id}}"
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 2700
+
+        - task_key: gold_queries
+          depends_on:
+            - task_key: gold_star
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/gold_queries.py
+            source: GIT
+            parameters: ["--catalog", "{{job.parameters.catalog}}"]
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 900
+
+        # Lee solo silver: corre en paralelo con gold_star.
+        - task_key: gold_ml_training
+          depends_on:
+            - task_key: silver_flights
+            - task_key: silver_weather
+          environment_key: default
+          spark_python_task:
+            python_file: jobs/gold_ml_training.py
+            source: GIT
+            parameters:
+              - "--catalog"
+              - "{{job.parameters.catalog}}"
+              - "--start-date"
+              - "{{job.parameters.start_date}}"
+              - "--end-date"
+              - "{{job.parameters.end_date}}"
+              - "--batch-id"
+              - "{{job.run_id}}"
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 2700
