@@ -91,13 +91,13 @@ flowchart LR
   NG -.-> STAR & ML
 ```
 
-Las líneas punteadas son registros de control (errores de ingesta y resultados de calidad) y la fuente opcional F3. Gold B está pendiente. El clima se cargó para los 322 aeropuertos, pero Gold usa solo los 50 de origen con más vuelos (`rank <= 50`), como pide la consigna.
+Las líneas punteadas son registros de control (errores de ingesta y resultados de calidad) y la fuente opcional F3. El clima se cargó para los 322 aeropuertos, pero Gold usa solo los 50 de origen con más vuelos (`rank <= 50`), como pide la consigna.
 
 | Capa | Tablas | Re-ejecución | Detalle |
 |---|---|---|---|
 | **bronze** | `flights`, `airlines`, `airports`, `weather_raw`, `ingestion_errors` | Reemplazo completo (CSV) o `MERGE` por aeropuerto y mes (clima); los errores se agregan como historial | Todo como texto o JSON crudo, con `_source`, `_source_file`, `_batch_id`, `_ingested_at` |
 | **silver** | `weather_airports`, `flights`, `flights_quarantine`, `airport_code_map`, `weather_hourly`, `airlines`, `airports`, `dq_results` | `overwrite` con `replaceWhere` sobre el rango de fechas de la corrida | Tipos, clave única, cuarentena con motivo, controles `error` (frenan) y `warn` (se registran) |
-| **gold** | `fact_flights`, `dim_date`, `dim_airline`, `dim_airport`, `dim_weather`, resultados `q1_…` a `q3_…`; `ml_flight_delay_training` (pendiente) | Dimensiones: reemplazo completo. Hechos: `replaceWhere` por rango de fechas | Estrella con miembro -1 en cada dimensión; clima solo top 50 (D21 a D25) |
+| **gold** | `fact_flights`, `dim_date`, `dim_airline`, `dim_airport`, `dim_weather`, resultados `q1_…` a `q3_…`; `ml_flight_delay_training` con su diccionario y su registro de exclusiones | Dimensiones y diccionario: reemplazo completo. Hechos y tabla de ML: `replaceWhere` por rango de fechas | Estrella con miembro -1 en cada dimensión; clima solo top 50 (D21 a D32) |
 
 **Cruce vuelos-clima:** aeropuerto de origen + hora local de salida programada redondeada hacia abajo, contra `silver.weather_hourly.weather_ts_local`. Solo para los 50 aeropuertos de origen con más vuelos; el resto queda sin clima (ver D3, D7 y D14 en [decisiones.md](decisiones.md)).
 

@@ -74,7 +74,7 @@ tests/                  tests unitarios (pytest), corren sin Databricks
 docs/decisiones.md      decisiones de diseño, base del informe
 docs/arquitectura.md    arquitectura, infraestructura de Azure y evidencias
 docs/gold_b_diccionario.md  diccionario de datos de Gold B (anexo del informe; se genera del código)
-Notebooks/              exploración
+docs/limpieza.md        qué se borró antes de la entrega y cómo recuperarlo
 ```
 
 ---

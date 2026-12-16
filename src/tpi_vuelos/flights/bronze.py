@@ -1,6 +1,7 @@
 """Bronze F1: los CSV de Kaggle (vuelos 2015) tal como vienen, con trazabilidad de cada carga.
 
-Reemplaza a Notebooks/Exploracion_bronze.ipynb y genera las mismas tablas con las mismas columnas:
+Reemplaza al notebook Notebooks/Exploracion_bronze.ipynb (borrado; queda en el historial de Git)
+y genera las mismas tablas con las mismas columnas:
 - bronze.airlines, bronze.airports y bronze.flights: las columnas del CSV, todas como texto (sin
   inferir tipos), más el linaje (_source, _source_file, _batch_id, _ingested_at).
 
