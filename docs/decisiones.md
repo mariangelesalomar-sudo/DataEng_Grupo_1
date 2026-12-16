@@ -442,7 +442,7 @@ Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
 - **Definición en el repo:** el Job está escrito en [`databricks.yml`](../databricks.yml), como Databricks Asset Bundle. Se crea o actualiza con `databricks bundle deploy`.
   - **Descartado:** armarlo a mano en la interfaz. No quedaría versionado, no se revisa en un PR y, si se rompe, hay que rehacerlo con clics.
 - **Código desde GitHub:** `git_source` sobre la rama `main` y tareas `spark_python_task` con `source: GIT`. Cada corrida clona `main` y ejecuta los archivos de `jobs/`; no hay copias del código en el workspace.
-- **Tareas y dependencias:** las 9 de `jobs/`, con el DAG de la sección 9.1 del informe. Gold B (`gold_ml_training`) no depende de Gold A: corre en paralelo con `gold_star`.
+- **Tareas y dependencias:** las 9 de `jobs/` del pipeline, con el DAG de la sección 9.1 del informe, más las 2 de feriados (D34), que no dependen de ninguna otra. Gold B (`gold_ml_training`) no depende de Gold A: corre en paralelo con `gold_star`.
 - **Parámetros:** `catalog`, `start_date` y `end_date` a nivel de Job, con los valores de `config/base.toml` como default. `--batch-id` recibe `{{job.run_id}}`. Cada tarea recibe solo los parámetros que acepta: `bronze_flights` y `silver_reference` no toman fechas (sus fuentes son archivos estáticos que se reemplazan completos), y `weather_airports` y `gold_queries` tampoco toman `--batch-id`.
 - **`weather_airports` con `--top-n all`:** deja los 322 aeropuertos que ya están cargados. La consigna pide clima para los 50 orígenes con más vuelos, y eso lo aplica Gold con `rank <= 50` (D24). Con el default de la config (50), la tabla bajaría a 50 filas sin cambiar ningún resultado de Gold.
 - **Cómputo:** serverless, con un único entorno (versión 2, Python 3.11) y sin bibliotecas extra, porque el paquete usa solo la biblioteca estándar.
@@ -468,7 +468,55 @@ Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
 
 ---
 
+## F3 · Feriados (Nager.Date, opcional)
+
+| Capa | Tabla | Grano |
+|---|---|---|
+| Bronze | `bronze.holidays_raw` | un país × un año (JSON crudo) |
+| Silver | `silver.holidays` | un feriado |
+
+Tareas: `bronze_holidays` → `silver_holidays`. No dependen de ninguna otra: en el Job pueden correr en paralelo con el resto. Código en `src/tpi_vuelos/holidays/`, parámetros en `config/base.toml` (`[holidays]`).
+
+### D34. Fuente y Bronze
+
+- **Fuente:** API v3 de [Nager.Date](https://date.nager.at), `GET /api/v3/PublicHolidays/{año}/US`. Es gratis, sin API key, y una llamada trae el año completo. Es la tercera fuente que la consigna propone como opcional.
+- **Bronze igual que el clima:** una fila por país y año con la respuesta **tal cual** (`response_json`) y el linaje común. Si cambia Silver, se reprocesa sin volver a llamar.
+- **Re-ejecutable:** `MERGE` por (`country_code`, `year`). Los años ya cargados no se vuelven a pedir, salvo con `--force-reload`.
+- **Validación mínima antes de guardar:** que la respuesta sea una lista no vacía de feriados con fecha y nombre. Así un objeto de error de la API no queda guardado como dato.
+- **Errores:** a `bronze.ingestion_errors` (la tabla común) y la tarea termina en error, para poder hacer *repair run*. Para llamar a la API se reusa `fetch_json` del clima (reintentos ante 429, 5xx y cortes de red).
+- **Años:** los del rango de la corrida **más uno a cada lado** (2015 → 2014, 2015 y 2016). Para la distancia al feriado más cercano, un vuelo del 2 de enero necesita Navidad del año anterior, y uno del 30 de diciembre el Año Nuevo siguiente. Son 2 llamadas más.
+
+### D35. Silver: un feriado por fila, y cuáles usa Gold
+
+- **Clave:** (`country_code`, `holiday_date`, `name`). Un mismo día puede tener más de un feriado, sobre todo los estatales.
+- **Se guardan todos los feriados**, también los que rigen solo en algunos estados (`is_national = false`, con los estados en `states`). Así no se pierde información de la fuente.
+- **Gold usa solo los nacionales** (`is_national = true`, el `global` de Nager: rige en todos los estados). Un vuelo une dos estados, y un feriado estatal no afecta a todo el tráfico. Usar los estatales obligaría a decidir si cuenta el estado de origen, el de destino o los dos.
+- **Entradas repetidas:** Nager repite un feriado cuando cambia su alcance o tipo según el estado. En 2015: **Good Friday** (público en ~10 estados y "opcional" en Texas) y **Columbus Day** (público en ~20 estados y **bancario en todo el país**). Se juntan en **una fila** por (país, fecha, nombre): nacional si alguna entrada lo es, y la unión de estados y tipos; `source_entries` dice cuántas entradas se juntaron. Lo detectó el control de clave única en el primer *dry-run*, antes de escribir. Alternativa descartada: sumar el tipo a la clave, que dejaba el mismo feriado en dos filas y obligaba a deduplicar en Gold.
+- **Fecha observada:** Nager informa la fecha en que **se observa** el feriado. El 4 de julio de 2015 cayó sábado y figura el **viernes 3**, que es el día no laborable. Es la que conviene para los vuelos.
+- **Resultado:** 14 feriados por año (2014 a 2016), de los cuales **10 son nacionales**, los mismos 10 federales de EE.UU.
+- **Fecha:** la que informa Nager.Date, con `try_cast`. Una fecha mal formada queda en nulo y la frena un control, en vez de romper la tarea con ANSI.
+- **Re-ejecutable:** reemplaza solo el país y los años de la corrida (`replaceWhere`).
+
+### D36. Controles de calidad
+
+En `silver.dq_results`, con `quality.py` (el mismo módulo que vuelos y Gold):
+
+| Control | Severidad |
+|---|---|
+| Fecha válida | error |
+| La fecha cae en el año pedido | error |
+| Nombre presente | error |
+| El país de la respuesta coincide con el pedido | error |
+| Clave única (país, fecha, nombre) | error |
+| Ningún año pedido quedó sin feriados | error |
+| Los no nacionales informan sus estados | warn |
+| Cantidad de feriados nacionales por año entre 8 y 11 | warn |
+
+- El último es un aviso porque EE.UU. tiene **10 feriados federales**, pero Nager marca como nacionales los que rigen en **todos** los estados, que pueden ser alguno menos (por ejemplo, Columbus Day no se observa en todos). El rango está en la config.
+
+---
+
 ## Pendiente
 
-- Gold B: agregar los feriados si se hace F3 (dos columnas de calendario más).
+- Gold A y B: agregar los feriados nacionales de `silver.holidays` (por ejemplo `is_holiday` y `days_to_nearest_holiday` en `dim_date` y en Gold B). No hay fuga: los feriados se conocen con años de anticipación.
 - Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.

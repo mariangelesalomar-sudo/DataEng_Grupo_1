@@ -29,8 +29,8 @@ def run(args, tmp_path):
     return subprocess.run([sys.executable, "-I", *args], cwd=tmp_path, capture_output=True, text=True, timeout=60)
 
 
-def test_estan_los_nueve_puntos_de_entrada():
-    assert len(JOBS) == 9
+def test_estan_los_once_puntos_de_entrada():
+    assert len(JOBS) == 11  # 9 del pipeline + 2 de feriados (F3)
 
 
 @pytest.mark.parametrize("job", JOBS, ids=[j.stem for j in JOBS])
