@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPI Vuelos Domésticos · Grupo 1 · Presentación</title>
+<!--
+  Presentación del TPI: 20 minutos, 4 oradores, 2 turnos cada uno.
+  Cómo usarla: docs/presentacion/README.md. Tecla ? dentro de la presentación muestra la ayuda.
+  Para editar un texto: buscar el título de la slide en este archivo. El speech de cada slide está
+  en su <aside class="notes">.
+-->
+<style>
+  :root {
+    /* carta aeronáutica + señalización de pista */
+    --paper: #eef1ec;
+    --ink: #18202b;
+    --ink-2: #4f5a57;
+    --rule: #c3cbc4;
+    --sign-yellow: #f5c400;
+    --sign-black: #202326;
+    --chart-blue: #2457a6;
+    --chart-blue-light: #8fb0dd;
+    --chart-blue-dark: #16386e;
+    --chart-magenta: #a3307a;
+    --bronze: #b7794a;
+    --silver: #9aa4ae;
+    --gold: #d9a520;
+    --stop: #b3261e;
+    --ok: #2f7d32;
+    --sans: Bahnschrift, "DIN Alternate", "DIN 2014", "Barlow", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #c9cfc9; font-family: var(--sans); color: var(--ink); }
+  .stage { position: fixed; inset: 0; overflow: hidden; }
+  .deck { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: center center; }
+
+  .slide {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    visibility: hidden; opacity: 0; pointer-events: none;
+    padding: 56px 100px 96px;
+    background:
+      linear-gradient(var(--paper), var(--paper)) padding-box;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(rgba(36,87,166,.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(36,87,166,.055) 1px, transparent 1px);
+    background-size: 80px 80px;
+    background-position: -1px -1px;
+  }
+  .slide.active { visibility: visible; opacity: 1; pointer-events: auto; }
+  .slide .notes { display: none; }
+
+  /* carteles de pista */
+  .sign {
+    display: inline-flex; align-items: center; gap: 14px;
+    font-family: var(--sans); font-weight: 700; font-stretch: 87.5%;
+    text-transform: uppercase; letter-spacing: .04em; line-height: 1;
+    border-radius: 6px; padding: 12px 20px 11px;
+  }
+  .sign.loc { background: var(--sign-black); color: var(--sign-yellow); box-shadow: inset 0 0 0 4px var(--sign-yellow), 0 0 0 3px var(--sign-black); }
+  .sign.dir { background: var(--sign-yellow); color: var(--sign-black); box-shadow: 0 0 0 3px var(--sign-black); }
+  .sign .arr { font-weight: 700; font-stretch: 100%; }
+  .where { font-size: 26px; align-self: flex-start; margin: 0 0 26px; }
+
+  h1, h2, h3 { font-family: var(--sans); font-stretch: 75%; margin: 0; }
+  h1 { font-size: 132px; line-height: .92; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 72px; line-height: 1; font-weight: 600; letter-spacing: -.005em; margin-bottom: 34px; max-width: 1300px; }
+  h3 { font-size: 36px; line-height: 1.05; font-weight: 600; margin-bottom: 10px; }
+  p, li { font-size: 30px; line-height: 1.32; margin: 0; font-weight: 350; }
+  b, strong { font-weight: 600; }
+  .muted { color: var(--ink-2); }
+  .small { font-size: 22px; }
+  .grow { flex: 1; min-height: 0; }
+  .row { display: flex; gap: 48px; }
+  .col { display: flex; flex-direction: column; gap: 22px; }
+  .mid { align-items: center; }
+  .fill { flex: 1; min-width: 0; }
+  .center { text-align: center; }
+
+  /* bloques de texto: regla gruesa arriba, sin tarjetas */
+  .blk { border-top: 5px solid var(--ink); padding-top: 16px; }
+  .blk.blue { border-color: var(--chart-blue); }
+  .blk.mag { border-color: var(--chart-magenta); }
+  .blk.stop { border-color: var(--stop); }
+  .blk.ok { border-color: var(--ok); }
+  .blk p { font-size: 27px; color: var(--ink-2); }
+
+  /* números */
+  .num { font-stretch: 75%; font-weight: 700; line-height: .9; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .n-xl { font-size: 210px; }
+  .n-l { font-size: 96px; }
+  .n-m { font-size: 64px; }
+  .unit { font-size: 26px; color: var(--ink-2); margin-top: 10px; line-height: 1.25; }
+
+  /* diagramas de cajas */
+  .node { background: #fff; border: 3px solid var(--ink); border-radius: 4px; padding: 16px 22px; font-size: 26px; font-weight: 600; line-height: 1.1; }
+  .node small { display: block; font-size: 19px; font-weight: 400; color: var(--ink-2); margin-top: 6px; }
+  .node.layer { border-width: 0; border-top: 12px solid var(--c); background: #fff; padding: 18px 22px; }
+  .link { font-size: 46px; color: var(--chart-blue); font-weight: 300; flex: none; }
+
+  /* pie */
+  .foot { position: absolute; left: 100px; right: 100px; bottom: 30px; height: 46px; display: flex; align-items: center; justify-content: space-between; font-size: 21px; color: var(--ink-2); }
+  .foot .who b { color: var(--ink); }
+  .foot .next { font-size: 22px; padding: 9px 16px 8px; }
+
+  /* tablas */
+  table { border-collapse: collapse; width: 100%; font-size: 27px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 2px solid var(--rule); }
+  th { font-size: 20px; color: var(--ink-2); font-weight: 600; border-bottom: 3px solid var(--ink); }
+  td.r, th.r { text-align: right; }
+
+  /* gráficos */
+  svg text { font-family: var(--sans); }
+  svg .lbl { font-size: 22px; fill: var(--ink); }
+  svg .val { font-size: 22px; fill: var(--ink); font-weight: 600; }
+  svg .axis-t { font-size: 18px; fill: var(--ink-2); }
+  svg .grid { stroke: var(--rule); stroke-width: 1; }
+  svg .base { stroke: var(--ink); stroke-width: 2; }
+  .ico { width: 64px; height: 64px; flex: none; color: var(--ink); }
+  .ico.s { width: 48px; height: 48px; }
+  #tip { position: fixed; pointer-events: none; z-index: 30; background: var(--sign-black); color: #fff; font: 15px/1.35 var(--sans); padding: 8px 12px; border-radius: 4px; max-width: 320px; opacity: 0; transition: opacity .1s; }
+
+  /* tablero de turnos: tiras de control de vuelo */
+  .strips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+  .strip { display: grid; grid-template-columns: 64px 220px 1fr; align-items: center; background: #fff; border-left: 12px solid var(--c); font-size: 24px; height: 46px; }
+  .strip > * { padding: 0 18px; border-right: 2px solid var(--rule); height: 100%; display: flex; align-items: center; }
+  .strip > *:last-child { border-right: 0; color: var(--ink-2); }
+  .strip .t { font-weight: 700; font-stretch: 75%; font-size: 30px; }
+
+  .todo { border: 3px dashed var(--stop); padding: 22px 26px; color: var(--stop); font-size: 25px; background: rgba(255,255,255,.6); }
+  .shot { border: 3px solid var(--ink); display: block; max-width: 100%; }
+
+  /* notas, guion, ayuda, cronómetro */
+  #notes { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(1100px, 94vw); max-height: 42vh; overflow: auto; background: rgba(32,35,38,.97); color: #f1f1ee; border-radius: 6px; padding: 18px 24px; z-index: 20; font: 18px/1.5 var(--sans); border-top: 6px solid var(--sign-yellow); }
+  #notes .h { font-weight: 700; margin-bottom: 8px; color: var(--sign-yellow); }
+  #notes p { font-size: 18px; line-height: 1.5; margin: 0 0 8px; font-weight: 400; }
+  #notes em, #guion em { color: #a3aaa6; }
+  #guion { position: fixed; inset: 0; overflow: auto; background: #fff; z-index: 25; padding: 40px max(24px, calc(50vw - 420px)); }
+  #guion h1 { font-size: 38px; font-stretch: 75%; margin: 0 0 6px; line-height: 1.1; }
+  #guion h2 { font-size: 26px; margin: 34px 0 6px; font-stretch: 87.5%; }
+  #guion h3 { font-size: 17px; margin: 16px 0 4px; color: var(--ink-2); font-stretch: 100%; }
+  #guion p { font-size: 17px; line-height: 1.55; margin: 0 0 8px; font-weight: 400; }
+  #guion em { color: #6b7470; }
+  #help { position: fixed; inset: 0; z-index: 26; display: flex; align-items: center; justify-content: center; background: rgba(24,32,43,.55); }
+  #help .box { background: var(--paper); padding: 30px 36px; border-radius: 6px; width: min(640px, 92vw); font: 18px/1.5 var(--sans); }
+  #help h2 { font-size: 34px; margin: 0 0 14px; }
+  #help table { font-size: 18px; }
+  #help td { padding: 7px 10px; }
+  #help kbd { font: 600 16px var(--sans); background: var(--sign-yellow); color: var(--sign-black); padding: 3px 9px; border-radius: 4px; box-shadow: 0 0 0 2px var(--sign-black); }
+  #timer { position: fixed; top: 14px; right: 18px; z-index: 22; background: var(--sign-black); color: var(--sign-yellow); font: 700 24px/1 var(--sans); padding: 10px 14px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+  #hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 21; background: var(--sign-black); color: #fff; font: 15px var(--sans); padding: 8px 14px; border-radius: 4px; transition: opacity .6s; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  @media print {
+    @page { size: 1600px 900px; margin: 0; }
+    @page guion { size: A4; margin: 16mm; }
+    html, body { background: #fff; height: auto; }
+    .stage { position: static; overflow: visible; }
+    .deck { position: static; transform: none !important; width: 1600px; height: auto; }
+    .slide { display: flex !important; visibility: visible !important; opacity: 1 !important; position: relative; width: 1600px; height: 900px; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #notes, #timer, #hint, #tip, #help { display: none !important; }
+    body.guion-mode .stage { display: none; }
+    #guion { position: static; page: guion; padding: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- pictogramas, trazo simple -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plane" viewBox="0 0 48 48"><path d="M44 22.5c0-1.6-1.4-2.5-3-2.5H30L20 4h-5l5 16H10l-4-5H3l2.5 9L3 33h3l4-5h10l-5 16h5l10-16h11c1.6 0 3-.9 3-2.5z" fill="currentColor"/></symbol>
+    <symbol id="i-rain" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M14 30h22a8 8 0 0 0 0-16 11 11 0 0 0-21-2 9 9 0 0 0-1 18z"/><path d="M16 36l-2 6M25 36l-2 6M34 36l-2 6"/></g></symbol>
+    <symbol id="i-doc" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M11 4h18l9 9v31H11z"/><path d="M29 4v9h9M17 22h15M17 29h15M17 36h10"/></g></symbol>
+    <symbol id="i-cal" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3"><rect x="6" y="9" width="36" height="33" rx="2"/><path d="M6 18h36M15 4v9M33 4v9"/></g><rect x="13" y="25" width="7" height="6" fill="currentColor"/></symbol>
+    <symbol id="i-key" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="14" cy="24" r="8"/><path d="M22 24h22M36 24v7M42 24v5"/></g></symbol>
+    <symbol id="i-disk" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3"><ellipse cx="24" cy="10" rx="16" ry="5"/><path d="M8 10v28c0 2.8 7.2 5 16 5s16-2.2 16-5V10M8 24c0 2.8 7.2 5 16 5s16-2.2 16-5"/></g></symbol>
+    <symbol id="i-gear" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3"><path d="M24 4l17 10v20L24 44 7 34V14z"/><path d="M7 14l17 10 17-10M24 24v20"/></g></symbol>
+    <symbol id="i-clock" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="24" cy="24" r="18"/><path d="M24 13v11l7 5"/></g></symbol>
+    <symbol id="i-flag" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M10 44V5M10 7h26l-5 9 5 9H10"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="stage"><div class="deck" id="deck">
+
+<!-- =================== TURNO 1 · JUANI =================== -->
+
+<section class="slide" data-speaker="juani" data-title="Portada">
+  <div class="row" style="gap:14px; margin-top:20px">
+    <span class="sign loc" style="font-size:44px">TPI</span>
+    <span class="sign dir" style="font-size:44px"><span class="arr">↑</span>Bronze</span>
+    <span class="sign dir" style="font-size:44px">Silver<span class="arr">→</span></span>
+    <span class="sign dir" style="font-size:44px">Gold<span class="arr">↗</span></span>
+  </div>
+  <div class="grow col" style="justify-content:center; gap:30px">
+    <h1>Vuelos domésticos<br>de Estados Unidos, 2015</h1>
+    <p class="muted" style="font-size:36px; max-width:1100px">De 5,8 millones de vuelos y el clima hora por hora, a dos productos de datos listos para usar.</p>
+  </div>
+  <div class="row" style="gap:56px; font-size:26px">
+    <span>Federico Spinelli</span><span>Mariángeles Alomar</span><span>Judith Luna</span><span>Juan Ignacio Cacchione</span>
+  </div>
+  <p class="small muted" style="margin-top:10px">Data Engineering, Maestría en Ciencia de Datos, Universidad Austral. Grupo 1.</p>
+  <aside class="notes">
+    <p>Buenas, somos el grupo 1: Fede, Mariángeles, Judith y yo, Juani. Les vamos a contar cómo armamos el pipeline de vuelos domésticos.</p>
+    <p>Nos vamos a ir pasando la palabra: cada uno cuenta la parte que construyó.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="juani" data-title="El problema">
+  <span class="sign loc where">El problema</span>
+  <h2>Una consultora quiere dos respuestas</h2>
+  <div class="row grow">
+    <div class="fill col" style="gap:18px">
+      <svg class="ico" style="width:90px;height:90px;color:var(--chart-blue)"><use href="#i-rain"/></svg>
+      <h3 style="font-size:52px">¿Cuándo, dónde y con qué clima se atrasan los vuelos?</h3>
+      <p class="muted">Para personas que analizan.</p>
+      <span class="sign dir" style="font-size:28px; align-self:flex-start">Gold A<span class="arr">→</span></span>
+    </div>
+    <div style="width:3px; background:var(--rule)"></div>
+    <div class="fill col" style="gap:18px">
+      <svg class="ico" style="width:90px;height:90px;color:var(--chart-magenta)"><use href="#i-clock"/></svg>
+      <h3 style="font-size:52px">Este vuelo programado, ¿llegará 15 minutos tarde?</h3>
+      <p class="muted">Para un modelo que predice.</p>
+      <span class="sign dir" style="font-size:28px; align-self:flex-start">Gold B<span class="arr">→</span></span>
+    </div>
+  </div>
+  <p style="font-size:32px; margin-top:20px; max-width:1300px"><b>Nosotros somos la cocina, no el comensal:</b> no respondemos las preguntas, dejamos los datos listos para que otros las respondan.</p>
+  <aside class="notes">
+    <p>El caso es este: una consultora tiene todos los vuelos domésticos de Estados Unidos de 2015, casi 5,8 millones, y quiere responder dos preguntas.</p>
+    <p>La primera es analítica: cuándo, dónde y con qué clima se atrasan los vuelos. Esa es para personas que miran tablas y gráficos.</p>
+    <p>La segunda es predictiva: si tengo un vuelo programado, ¿va a llegar con 15 minutos o más de retraso? Esa es para un modelo de machine learning.</p>
+    <p>Nosotros no respondemos ninguna de las dos. Somos el equipo de ingeniería de datos: somos la cocina, no el comensal. Nuestro trabajo es dejar los datos limpios, confiables y listos para que otros puedan responderlas.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="juani" data-title="El mapa">
+  <span class="sign loc where">El mapa</span>
+  <h2>De los ingredientes a los dos platos</h2>
+  <div class="row mid" style="gap:22px">
+    <div class="col" style="gap:12px; width:300px">
+      <div class="node row mid" style="gap:14px"><svg class="ico s"><use href="#i-doc"/></svg><div>CSV de Kaggle<small>vuelos, aerolíneas, aeropuertos</small></div></div>
+      <div class="node row mid" style="gap:14px"><svg class="ico s"><use href="#i-rain"/></svg><div>API de clima<small>hora por hora</small></div></div>
+      <div class="node row mid" style="gap:14px"><svg class="ico s"><use href="#i-cal"/></svg><div>Feriados<small>fuente opcional</small></div></div>
+    </div>
+    <span class="link">→</span>
+    <div class="node layer fill" style="--c:var(--bronze)">Bronze<small>copia fiel, tal cual llegó</small></div>
+    <span class="link">→</span>
+    <div class="node layer fill" style="--c:var(--silver)">Silver<small>limpio y validado: una sola verdad</small></div>
+    <span class="link">→</span>
+    <div class="col" style="gap:12px; width:280px">
+      <div class="node layer" style="--c:var(--gold)">Gold A<small>estrella para analizar</small></div>
+      <div class="node layer" style="--c:var(--gold)">Gold B<small>tabla para entrenar</small></div>
+    </div>
+  </div>
+  <p class="small muted" style="margin:18px 0 18px">Todo lo corre un Lakeflow Job con el código de GitHub, en infraestructura propia de Azure.</p>
+  <div class="strips">
+    <div class="strip" style="--c:var(--chart-blue)"><span class="t">1</span><span>Juani</span><span>El problema</span></div>
+    <div class="strip" style="--c:var(--chart-magenta)"><span class="t">5</span><span>Fede</span><span>Vuelo + clima</span></div>
+    <div class="strip" style="--c:var(--chart-blue)"><span class="t">2</span><span>Judith</span><span>Infraestructura</span></div>
+    <div class="strip" style="--c:var(--chart-magenta)"><span class="t">6</span><span>Mariángeles</span><span>Gold A</span></div>
+    <div class="strip" style="--c:var(--chart-blue)"><span class="t">3</span><span>Fede</span><span>Fuentes y API</span></div>
+    <div class="strip" style="--c:var(--chart-magenta)"><span class="t">7</span><span>Juani</span><span>Gold B</span></div>
+    <div class="strip" style="--c:var(--chart-blue)"><span class="t">4</span><span>Mariángeles</span><span>Silver de vuelos</span></div>
+    <div class="strip" style="--c:var(--chart-magenta)"><span class="t">8</span><span>Judith</span><span>El Job y cierre</span></div>
+  </div>
+  <aside class="notes">
+    <p>Este es el mapa de todo el trabajo. A la izquierda, los ingredientes: los archivos de Kaggle con los vuelos, la API de Open-Meteo con el clima hora por hora, y como extra los feriados.</p>
+    <p>Pasan por tres capas. <b>Bronze</b> guarda una copia fiel, tal cual llegó. <b>Silver</b> limpia, ordena y valida: es la versión única de la verdad. Y <b>Gold</b> sirve los dos platos: Gold A, para analizar, y Gold B, para entrenar un modelo.</p>
+    <p>Todo eso lo corre solo un Lakeflow Job, con el código de nuestro repositorio de GitHub, en Azure.</p>
+    <p>Vamos a hablar los cuatro, dos veces cada uno. Arranca Judith con la infraestructura.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 2 · JUDITH =================== -->
+
+<section class="slide" data-speaker="judith" data-title="Infraestructura">
+  <span class="sign loc where">Infraestructura</span>
+  <h2>Una carpeta en Azure, tres piezas</h2>
+  <div class="row">
+    <div class="fill row" style="gap:18px"><svg class="ico"><use href="#i-gear"/></svg><div class="blk fill"><h3>Databricks</h3><p>donde se procesa todo</p></div></div>
+    <div class="fill row" style="gap:18px"><svg class="ico"><use href="#i-disk"/></svg><div class="blk fill"><h3>ADLS Gen2</h3><p>el disco donde viven las tablas</p></div></div>
+    <div class="fill row" style="gap:18px"><svg class="ico"><use href="#i-key"/></svg><div class="blk fill"><h3>Access Connector</h3><p>la llave, sin contraseñas</p></div></div>
+  </div>
+  <div class="grow" style="display:flex; align-items:flex-end; margin-top:24px">
+    <img class="shot" src="../img/azure_rg_overview.png" alt="Resource Group rg-datos-curso con sus tres recursos y las etiquetas de costo" style="max-height:430px">
+  </div>
+  <aside class="notes">
+    <p>Gracias. Todo el TP vive en una única carpeta de Azure, que se llama Resource Group: rg-datos-curso. Adentro hay tres piezas.</p>
+    <p><b>Databricks</b>, que es donde se procesa todo. Una <b>Storage Account ADLS Gen2</b>, que es el disco donde quedan guardadas las tablas. Y un <b>Access Connector</b>, que es la llave: le da a Databricks permiso para entrar al disco sin claves ni contraseñas. Por eso en el repositorio no hay ningún secreto.</p>
+    <p><em>[Señalar la captura]</em> Acá se ven los tres recursos y, arriba, las etiquetas de costo, que les cuento en la que sigue.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="judith" data-title="Unity Catalog y costos">
+  <span class="sign loc where">Unity Catalog</span>
+  <h2>Nuestras tablas, en nuestro disco</h2>
+  <div class="row mid" style="gap:20px">
+    <div class="node row mid" style="gap:12px"><svg class="ico s"><use href="#i-key"/></svg>Access Connector</div>
+    <span class="link">→</span>
+    <div class="node">External Location<small>el_tpi_vuelos</small></div>
+    <span class="link">→</span>
+    <div class="node">Catálogo<small>vuelos_grupo_1</small></div>
+    <span class="link">→</span>
+    <div class="col" style="gap:8px">
+      <div class="node layer" style="--c:var(--bronze); padding:10px 22px; border-top-width:8px">bronze</div>
+      <div class="node layer" style="--c:var(--silver); padding:10px 22px; border-top-width:8px">silver</div>
+      <div class="node layer" style="--c:var(--gold); padding:10px 22px; border-top-width:8px">gold</div>
+    </div>
+  </div>
+  <div class="row grow" style="margin-top:40px">
+    <div class="blk blue fill">
+      <h3>La mudanza</h3>
+      <p>El catálogo nació en el disco por defecto. Lo pasamos al nuestro: 11 tablas copiadas y verificadas, sin volver a llamar a la API.</p>
+    </div>
+    <div class="blk mag fill">
+      <h3>¿Cuánto gastamos de los USD 100?</h3>
+      <p style="margin-bottom:14px">Etiquetas en los recursos y en el Job:</p>
+      <div class="row" style="gap:12px; flex-wrap:wrap">
+        <span class="sign dir" style="font-size:22px; text-transform:none">proyecto = tpi-vuelos</span>
+        <span class="sign dir" style="font-size:22px; text-transform:none">equipo = grupo-1</span>
+        <span class="sign dir" style="font-size:22px; text-transform:none">materia = data-engineering</span>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Sobre eso está Unity Catalog, que es quien gobierna los datos. La cadena es esta: la llave, el Access Connector, abre una ubicación de nuestro disco, la External Location. Ahí vive el catálogo vuelos_grupo_1, con un esquema por capa: bronze, silver y gold.</p>
+    <p>Algo que aprendimos en el camino: el catálogo lo habíamos creado al principio en el disco por defecto de Databricks, no en el nuestro. Lo mudamos: copiamos las 11 tablas, verificamos que tuvieran las mismas filas y no tuvimos que volver a bajar nada de la API.</p>
+    <p>Y como tenemos 100 dólares de crédito, pusimos etiquetas en los recursos y en el Job. Con la etiqueta proyecto igual a tpi-vuelos, Azure nos suma cuánto gastó el TP.</p>
+    <p>Una limitación que declaramos: el disco está en Chile y Databricks en Brasil. Para el TP cuesta poco; en producción los pondríamos en la misma región. Sigue Fede con las fuentes.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 3 · FEDE =================== -->
+
+<section class="slide" data-speaker="fede" data-title="Fuentes y bronze">
+  <span class="sign loc where">Bronze</span>
+  <h2>Primero, una foto de todo tal cual llega</h2>
+  <div class="row grow">
+    <div class="col fill" style="gap:28px">
+      <div class="row mid" style="gap:22px"><svg class="ico"><use href="#i-doc"/></svg><div><h3>CSV de Kaggle</h3><p class="muted">5,8 millones de vuelos, guardados como texto</p></div></div>
+      <div class="row mid" style="gap:22px"><svg class="ico"><use href="#i-rain"/></svg><div><h3>API de clima</h3><p class="muted">3.864 respuestas JSON, sin tocar</p></div></div>
+      <div class="row mid" style="gap:22px"><svg class="ico"><use href="#i-cal"/></svg><div><h3>API de feriados</h3><p class="muted">una respuesta por año</p></div></div>
+    </div>
+    <div class="col fill" style="gap:34px">
+      <div class="blk" style="border-color:var(--bronze)">
+        <h3>Cada fila con su etiqueta de origen</h3>
+        <table style="font-size:24px; margin-top:6px">
+          <tr><td>de qué fuente</td><td class="muted">Kaggle, Open-Meteo, Nager</td></tr>
+          <tr><td>de qué archivo</td><td class="muted">la ruta exacta</td></tr>
+          <tr><td>en qué corrida</td><td class="muted">el número del Job</td></tr>
+          <tr><td>cuándo</td><td class="muted">fecha y hora</td></tr>
+        </table>
+      </div>
+      <div class="blk stop">
+        <h3>Si algo llega roto, se anota</h3>
+        <p>Va a una tabla de errores con el motivo, y la tarea avisa. Nada se pierde en silencio.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Tenemos fuentes de dos tipos: archivos CSV estáticos, los de Kaggle, y APIs que se consultan por internet, la del clima y la de feriados.</p>
+    <p>En bronze guardamos todo tal cual llega, como una foto: los CSV como texto, sin cambiar nada, y del clima el JSON crudo de cada respuesta.</p>
+    <p>A cada fila le pegamos una etiqueta: de qué fuente viene, de qué archivo, en qué corrida y cuándo. ¿Para qué tanta foto? Si mañana cambiamos una regla de limpieza, reprocesamos desde bronze sin volver a bajar nada.</p>
+    <p>Y si algo llega roto, no se pierde en silencio: se anota en una tabla de errores con el motivo y la tarea avisa que falló.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="fede" data-title="La API del clima">
+  <span class="sign loc where">La API del clima</span>
+  <h2>Bajar un año de clima sin que nos corten</h2>
+  <div class="row" style="gap:70px">
+    <div><div class="num n-l">600</div><div class="unit">llamadas por minuto</div></div>
+    <div><div class="num n-l">5.000</div><div class="unit">por hora</div></div>
+    <div><div class="num n-l">10.000</div><div class="unit">por día</div></div>
+    <p class="muted" style="align-self:center; font-size:26px">Los límites del plan gratis.<br>Si te pasás, te cortan.</p>
+  </div>
+  <div class="row" style="margin-top:56px">
+    <div class="blk blue fill"><h3>Calcula antes</h3><p>Si el plan se pasa del límite, no corre.</p></div>
+    <div class="blk blue fill"><h3>Espera y reintenta</h3><p>Si la API dice "pará", vuelve a probar más tarde.</p></div>
+    <div class="blk blue fill"><h3>No repite</h3><p>Lo que ya se bajó, se saltea.</p></div>
+  </div>
+  <div class="row mid" style="gap:28px; margin-top:60px">
+    <span class="sign dir" style="font-size:30px">322 aeropuertos</span>
+    <span class="sign dir" style="font-size:30px">3 tandas de 4 meses</span>
+    <span class="sign loc" style="font-size:30px">0 errores</span>
+  </div>
+  <aside class="notes">
+    <p>El desafío con la API del clima son los límites del plan gratis: 600 llamadas por minuto, 5.000 por hora y 10.000 por día. Si te pasás, te cortan.</p>
+    <p>Hicimos tres cosas. Primero, la tarea <b>calcula antes</b> cuánto va a gastar, y si se pasa del límite directamente no corre. Segundo, si la API dice "pará", <b>espera y reintenta</b>. Tercero, <b>no repite</b>: lo que ya está bajado lo saltea, así que volver a correrla no gasta ni una llamada.</p>
+    <p>Bajamos todo 2015 para 322 aeropuertos en tres tandas de cuatro meses, con una hora entre tandas, y no hubo ningún error. Le paso a Mariángeles.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 4 · MARIÁNGELES =================== -->
+
+<section class="slide" data-speaker="mariangeles" data-title="Silver de vuelos">
+  <span class="sign loc where">Silver</span>
+  <h2>Cada vuelo, una fila con su DNI</h2>
+  <div class="row mid" style="gap:14px; flex-wrap:wrap">
+    <div class="node">fecha</div><span class="link">+</span>
+    <div class="node">aerolínea</div><span class="link">+</span>
+    <div class="node">número de vuelo</div><span class="link">+</span>
+    <div class="node">origen</div><span class="link">+</span>
+    <div class="node">hora de salida</div>
+    <span class="link">=</span>
+    <div class="node" style="background:var(--sign-black); color:var(--sign-yellow); border-color:var(--sign-black)">flight_id<small style="color:#d8d8d0">siempre el mismo número</small></div>
+  </div>
+  <p class="muted" style="margin-top:20px; font-size:26px">Hace falta todo: un mismo número de vuelo puede salir varias veces en el día.</p>
+  <div class="row grow" style="align-items:flex-end">
+    <div class="fill"><div class="num n-xl">5.817.981</div><div class="unit">vuelos en silver, incluidos cancelados y desviados</div></div>
+    <div style="width:420px"><div class="num n-l" style="color:var(--chart-magenta)">1.098</div><div class="unit">a cuarentena, con el motivo.<br>No se borran.</div></div>
+  </div>
+  <aside class="notes">
+    <p>En silver ordenamos los vuelos. Cada vuelo programado es una fila, incluidos los cancelados y desviados, porque para analizar puntualidad también importan.</p>
+    <p>Cada vuelo tiene su DNI: la combinación de fecha, aerolínea, número de vuelo, origen y hora de salida. Hace falta todo eso porque un mismo número de vuelo puede salir varias veces en el día.</p>
+    <p>Con esa combinación generamos el <b>flight_id</b>, que da siempre el mismo número para el mismo vuelo: si reprocesamos, nada se desacomoda.</p>
+    <p>Y lo que no pasa las reglas no se borra: va a una cuarentena, con el motivo. Fueron solo 1.098 filas de casi 5,8 millones.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="mariangeles" data-title="El misterio de octubre">
+  <span class="sign loc where">El misterio de octubre</span>
+  <h2>Un mes con los aeropuertos en código</h2>
+  <div class="row grow">
+    <div class="col fill" style="gap:18px">
+      <table>
+        <tr><th>Mes</th><th>Vuelo</th><th>Hora</th><th>Ruta</th></tr>
+        <tr><td>Septiembre</td><td>AA 1234</td><td>08:05</td><td><b>ATL → LGA</b></td></tr>
+        <tr><td>Octubre</td><td>AA 1234</td><td>08:05</td><td><b style="color:var(--chart-magenta)">10397 → 12953</b></td></tr>
+        <tr><td>Noviembre</td><td>AA 1234</td><td>08:05</td><td><b>ATL → LGA</b></td></tr>
+      </table>
+      <p style="font-size:30px; margin-top:10px">El mismo vuelo "vota": <b>10397 es ATL</b> y <b>12953 es LGA</b>.</p>
+      <p class="muted" style="font-size:24px">Se acepta con al menos 5 vuelos y 90 % de acuerdo. Ejemplo ilustrativo del método.</p>
+    </div>
+    <div class="col" style="width:560px; gap:6px; justify-content:center">
+      <div class="num n-xl" style="color:var(--chart-blue)">99,8 %</div>
+      <div class="unit" style="font-size:30px; color:var(--ink)">de los vuelos de octubre recuperados</div>
+      <div class="unit">300 de 307 códigos traducidos. Los 7 sin evidencia van a cuarentena: mejor no traducir que traducir mal.</div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>La sorpresa más grande fue octubre. Ese mes, el archivo trae los aeropuertos con números en vez de las siglas de siempre: en lugar de ATL dice 10397. Eran 486 mil vuelos que no se podían cruzar con nada. Sin arreglarlo, perdíamos un mes entero.</p>
+    <p>La solución salió de los mismos datos. Un vuelo regular se repite todos los meses: misma aerolínea, mismo número, misma hora. Entonces miramos ese vuelo en septiembre y noviembre, y cada código raro "vota" por la sigla que le corresponde.</p>
+    <p>Solo aceptamos la traducción si hay al menos 5 vuelos de evidencia y 90 % de acuerdo. Resultado: recuperamos el 99,8 % de los vuelos de octubre. Los pocos códigos sin evidencia van a cuarentena: preferimos no traducir antes que traducir mal.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="mariangeles" data-title="Calidad de datos">
+  <span class="sign loc where">Calidad</span>
+  <h2>Un control frena, el otro avisa</h2>
+  <div class="row grow">
+    <div class="fill col" style="gap:18px">
+      <div class="row mid" style="gap:20px">
+        <svg width="84" height="84" viewBox="0 0 48 48" aria-hidden="true"><path d="M16 3h16l13 13v16L32 45H16L3 32V16z" fill="var(--stop)"/><text x="24" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Bahnschrift, sans-serif">STOP</text></svg>
+        <h3 style="font-size:46px; margin:0">Error: frena todo</h3>
+      </div>
+      <p>Si falla, la tabla <b>no se escribe</b>. Un dato malo nunca llega a Gold.</p>
+      <p class="muted" style="font-size:26px">Clave repetida, aerolínea que no existe, distancia negativa, temperatura imposible.</p>
+    </div>
+    <div style="width:3px; background:var(--rule)"></div>
+    <div class="fill col" style="gap:18px">
+      <div class="row mid" style="gap:20px">
+        <svg width="84" height="84" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4L45 42H3z" fill="var(--sign-yellow)" stroke="var(--sign-black)" stroke-width="3" stroke-linejoin="round"/><path d="M24 17v12" stroke="var(--sign-black)" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="35" r="2.5" fill="var(--sign-black)"/></svg>
+        <h3 style="font-size:46px; margin:0">Aviso: anota y sigue</h3>
+      </div>
+      <p>Se registra para revisar, pero no frena.</p>
+      <p class="muted" style="font-size:26px">14.720 vuelos sin matrícula del avión. 1.098 en cuarentena.</p>
+    </div>
+  </div>
+  <div class="blk ok"><p style="color:var(--ink); font-size:30px"><b>2015: cero errores bloqueantes.</b> Cada control y su resultado quedan guardados, corrida por corrida.</p></div>
+  <aside class="notes">
+    <p>Los controles de calidad son de dos tipos. Los de <b>error</b> frenan todo: si fallan, la tabla no se escribe. Así un dato malo nunca llega a Gold. Por ejemplo, una clave repetida o una temperatura imposible.</p>
+    <p>Los de <b>aviso</b> anotan y siguen. Por ejemplo, nos avisaron que hay 14.720 vuelos sin la matrícula del avión: no es grave, pero queda registrado.</p>
+    <p>En 2015 no hubo ningún error bloqueante, y cada control queda guardado con su resultado en cada corrida. Vuelve Fede con el cruce del clima.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 5 · FEDE =================== -->
+
+<section class="slide" data-speaker="fede" data-title="Vuelo + clima">
+  <span class="sign loc where">Vuelo + clima</span>
+  <h2>¿Qué clima había cuando salió el avión?</h2>
+  <div class="grow" style="display:flex; align-items:center">
+    <svg viewBox="0 0 1400 400" width="1400" height="400" role="img" aria-label="Línea de tiempo: un vuelo de las 14:35 toma el clima de las 14:00, que resume lo que pasó entre las 13:00 y las 14:00">
+      <defs>
+        <pattern id="rainp" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><line x1="0" y1="0" x2="0" y2="16" stroke="#2457a6" stroke-width="3" opacity=".35"/></pattern>
+        <marker id="ah" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="20" refX="16" refY="10" orient="auto"><path d="M0,0 L20,10 L0,20 Z" fill="#a3307a"/></marker>
+      </defs>
+      <rect x="160" y="150" width="480" height="96" fill="url(#rainp)"/>
+      <text x="400" y="132" text-anchor="middle" style="font-size:26px" fill="#2457a6">la lluvia y la nieve de esta hora se informan a las 14:00</text>
+      <line x1="80" y1="246" x2="1320" y2="246" stroke="#18202b" stroke-width="4"/>
+      <line x1="160" y1="236" x2="160" y2="258" stroke="#18202b" stroke-width="3"/>
+      <line x1="640" y1="230" x2="640" y2="262" stroke="#18202b" stroke-width="4"/>
+      <line x1="1120" y1="236" x2="1120" y2="258" stroke="#18202b" stroke-width="3"/>
+      <text x="160" y="300" text-anchor="middle" style="font-size:30px" fill="#4f5a57">13:00</text>
+      <text x="640" y="300" text-anchor="middle" style="font-size:34px;font-weight:700" fill="#18202b">14:00</text>
+      <text x="1120" y="300" text-anchor="middle" style="font-size:30px" fill="#4f5a57">15:00</text>
+      <rect x="470" y="322" width="340" height="56" rx="6" fill="#202326" stroke="#f5c400" stroke-width="4"/>
+      <text x="640" y="360" text-anchor="middle" style="font-size:26px;font-weight:700;letter-spacing:.04em" fill="#f5c400">REGISTRO DE LAS 14:00</text>
+      <use href="#i-plane" x="878" y="44" width="80" height="80" style="color:#18202b"/>
+      <line x1="918" y1="130" x2="918" y2="238" stroke="#18202b" stroke-width="3" stroke-dasharray="7 7"/>
+      <text x="990" y="96" style="font-size:32px;font-weight:700" fill="#18202b">sale 14:35</text>
+      <path d="M 900 160 Q 780 150 660 232" fill="none" stroke="#a3307a" stroke-width="4" marker-end="url(#ah)"/>
+      <text x="940" y="205" style="font-size:26px;font-weight:600" fill="#a3307a">redondea hacia abajo</text>
+    </svg>
+  </div>
+  <div class="blk ok"><p style="color:var(--ink); font-size:32px">Todo el clima que usamos <b>ya pasó antes del despegue</b>.</p></div>
+  <aside class="notes">
+    <p>Para juntar cada vuelo con su clima usamos el aeropuerto de origen y la hora de salida, redondeada hacia abajo. <em>[Señalar el avión]</em> Un vuelo de las 14:35 toma el registro de las 14:00.</p>
+    <p>¿Por qué hacia abajo? Porque la lluvia y la nieve que da la API son el acumulado de la hora anterior: el dato de las 14 cuenta lo que llovió entre la 1 y las 2.</p>
+    <p>Así, todo el clima que usamos ya pasó antes de que despegue el avión. Esto va a ser clave para Gold B, que cuenta Juani.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="fede" data-title="La API no sabe de horario de verano">
+  <span class="sign loc where">Una trampa escondida</span>
+  <h2>La API no sabe de horario de verano</h2>
+  <div class="row grow mid">
+    <div class="fill col" style="gap:10px">
+      <p class="muted">Lo que dice la API, todo el año</p>
+      <div class="num n-xl">−5 h</div>
+      <p>Atlanta, respecto de Greenwich</p>
+    </div>
+    <div class="num" style="font-size:150px; color:var(--chart-magenta)">≠</div>
+    <div class="fill col" style="gap:10px">
+      <p class="muted">El reloj real, de marzo a noviembre</p>
+      <div class="num n-xl" style="color:var(--chart-blue)">−4 h</div>
+      <p>Atlanta en verano</p>
+    </div>
+  </div>
+  <div class="row">
+    <div class="blk stop fill"><p style="color:var(--ink)">Sin corregir: el clima queda corrido 1 hora durante 8 meses.</p></div>
+    <div class="blk ok fill"><p style="color:var(--ink)">Corregido: hora de la API, a UTC, a la hora del reloj de cada aeropuerto.</p></div>
+  </div>
+  <p style="margin-top:26px; font-size:30px">Prueba: 322 aeropuertos × 8.760 horas − 306 horas que no existieron = <b>2.820.414 filas, exacto</b>.</p>
+  <aside class="notes">
+    <p>Acá encontramos una trampa escondida. La API del clima devuelve las horas con un desfase fijo y no sabe nada del horario de verano. Para la API, Atlanta está siempre a menos 5 horas de Greenwich. Pero en verano los relojes se adelantan y Atlanta está a menos 4.</p>
+    <p>Si cruzábamos directo, el clima quedaba corrido una hora durante ocho meses del año: un vuelo de las 3 iba a tomar el clima de las 2.</p>
+    <p>Lo corregimos pasando cada hora a la hora universal y de ahí a la hora del reloj de cada aeropuerto. Y la cuenta cierra exacta: 322 aeropuertos por las 8.760 horas del año, menos las 306 horas que no existieron el día del cambio de hora, da 2.820.414 filas, que es justo lo que tenemos.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="fede" data-title="Feriados">
+  <span class="sign loc where">Extra: feriados</span>
+  <h2>La tercera fuente: ¿ese día era feriado?</h2>
+  <div class="row grow">
+    <div class="col fill" style="gap:30px">
+      <div class="blk blue"><h3>Una llamada, un año entero</h3><p>También pedimos el año anterior y el siguiente: un vuelo del 2 de enero tiene que saber cuánto pasó desde Navidad.</p></div>
+      <div class="blk blue"><h3>Repetidos unificados</h3><p>La API repite algunos feriados: queda uno por día.</p></div>
+    </div>
+    <div class="col" style="width:600px; gap:16px">
+      <div class="row" style="gap:10px">
+        <div class="node center" style="flex:1; opacity:.45">jue<br><span class="num" style="font-size:58px">2</span></div>
+        <div class="node center" style="flex:1; background:var(--sign-yellow); border-color:var(--sign-black)">vie<br><span class="num" style="font-size:58px">3</span></div>
+        <div class="node center" style="flex:1">sáb<br><span class="num" style="font-size:58px">4</span></div>
+        <div class="node center" style="flex:1; opacity:.45">dom<br><span class="num" style="font-size:58px">5</span></div>
+      </div>
+      <p>El 4 de julio de 2015 cayó sábado: el día libre fue el <b>viernes 3</b>. Usamos esa fecha.</p>
+      <div style="margin-top:36px"><div class="num n-l">10</div><div class="unit">feriados nacionales por año. Ya están en Gold A y en Gold B: si el día es feriado y cuántos días faltan para el más cercano.</div></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Y sumamos la fuente opcional: los feriados de Estados Unidos, de la API Nager.Date. Una sola llamada trae el año entero. Pedimos también 2014 y 2016, para que un vuelo del 2 de enero sepa cuánto pasó desde Navidad.</p>
+    <p>Dos detalles: usamos la fecha en que el feriado se toma de verdad. <em>[Señalar el calendario]</em> El 4 de julio de 2015 cayó sábado y el día libre fue el viernes 3. Y la API repite algunos feriados, así que los unificamos en uno por día.</p>
+    <p>Quedan 10 feriados nacionales por año. Ya llegaron a Gold: cada fecha sabe si es feriado y cuántos días faltan para el más cercano, que es cuando cambian los fines de semana largos. Vuelve Mariángeles con Gold A.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 6 · MARIÁNGELES =================== -->
+
+<section class="slide" data-speaker="mariangeles" data-title="Gold A">
+  <span class="sign loc where">Gold A</span>
+  <h2>Un modelo estrella para analizar fácil</h2>
+  <div class="row grow mid">
+    <svg viewBox="0 0 860 560" width="860" height="560" role="img" aria-label="Modelo estrella: vuelos en el centro, unidos a fecha, aerolínea, aeropuerto de origen, aeropuerto de destino y clima">
+      <g stroke="#18202b" stroke-width="3">
+        <line x1="430" y1="280" x2="140" y2="90"/><line x1="430" y1="280" x2="720" y2="90"/>
+        <line x1="430" y1="280" x2="140" y2="470"/><line x1="430" y1="280" x2="720" y2="470"/>
+        <line x1="430" y1="280" x2="430" y2="500"/>
+      </g>
+      <g font-size="28" font-weight="600" text-anchor="middle" fill="#18202b">
+        <rect x="20" y="40" width="240" height="100" rx="4" fill="#fff" stroke="#18202b" stroke-width="3"/><text x="140" y="84">Fecha</text><text x="140" y="118" font-size="20" font-weight="400" fill="#4f5a57">365 días</text>
+        <rect x="600" y="40" width="240" height="100" rx="4" fill="#fff" stroke="#18202b" stroke-width="3"/><text x="720" y="84">Aerolínea</text><text x="720" y="118" font-size="20" font-weight="400" fill="#4f5a57">14</text>
+        <rect x="20" y="420" width="240" height="100" rx="4" fill="#fff" stroke="#18202b" stroke-width="3"/><text x="140" y="464">Origen</text><text x="140" y="498" font-size="20" font-weight="400" fill="#4f5a57">aeropuerto</text>
+        <rect x="600" y="420" width="240" height="100" rx="4" fill="#fff" stroke="#18202b" stroke-width="3"/><text x="720" y="464">Destino</text><text x="720" y="498" font-size="20" font-weight="400" fill="#4f5a57">la misma tabla</text>
+        <rect x="320" y="460" width="220" height="92" rx="4" fill="#fff" stroke="#18202b" stroke-width="3"/><text x="430" y="502">Clima</text><text x="430" y="534" font-size="20" font-weight="400" fill="#4f5a57">48 combinaciones</text>
+        <rect x="260" y="196" width="340" height="160" rx="4" fill="#d9a520"/>
+        <text x="430" y="268" font-size="44" font-weight="700">Vuelos</text>
+        <text x="430" y="310" font-size="22" font-weight="400">5,8 millones, uno por fila</text>
+      </g>
+    </svg>
+    <div class="col fill" style="gap:34px">
+      <div class="blk"><h3>Ningún vuelo huérfano</h3><p>Si falta un dato, apunta a "Desconocido". Los vuelos sin clima siguen en el análisis.</p></div>
+      <div class="blk"><h3>El clima en categorías</h3><p>Lluvia: sin, leve, moderada, fuerte. Viento: leve, moderado, fuerte. Con criterios del servicio meteorológico de EE.UU.</p></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Gold A es un modelo estrella, y se llama así por la forma. En el centro, la tabla de vuelos: uno por fila, 5,8 millones, con sus demoras. Alrededor, las tablas que describen cada vuelo: la fecha, la aerolínea, el aeropuerto de origen y el de destino, que son la misma tabla usada dos veces, y el clima.</p>
+    <p>Con esto, cualquier pregunta se responde uniendo el centro con una punta. Ningún vuelo queda huérfano: si falta un dato, apunta a "Desconocido". Por ejemplo, los vuelos de aeropuertos sin clima siguen en el análisis.</p>
+    <p>El clima lo pasamos a categorías con criterios oficiales: sin lluvia, leve, moderada o fuerte, y lo mismo con el viento. Veamos qué nos dicen los datos.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="mariangeles" data-title="Consulta 1">
+  <span class="sign loc where">Consulta 1</span>
+  <h2>Casi 1 de cada 5 vuelos llega tarde</h2>
+  <div class="row grow">
+    <div class="col" style="width:760px; gap:8px">
+      <p class="small muted">Por mes, todas las aerolíneas. % que llega 15 min tarde o más</p>
+      <div id="chart-months"></div>
+    </div>
+    <div class="col fill" style="gap:8px">
+      <p class="small muted">Por aerolínea, todo el año (%)</p>
+      <div id="chart-airlines"></div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Primera consulta: qué porcentaje de vuelos llega con 15 minutos o más de retraso. En promedio, casi 1 de cada 5: 18,6 %.</p>
+    <p><em>[Izquierda]</em> Por mes se ven dos picos: febrero, por el invierno, y junio, por el comienzo de las vacaciones de verano. Septiembre y octubre son los meses más tranquilos.</p>
+    <p><em>[Derecha]</em> Entre aerolíneas la diferencia es enorme: Spirit y Frontier, que son low cost, arriba del 26 %. Hawaiian, Alaska y Delta, abajo del 14 %: menos de la mitad.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="mariangeles" data-title="Consultas 2 y 3">
+  <span class="sign loc where">Consultas 2 y 3</span>
+  <h2>La lluvia pesa más que el viento</h2>
+  <div class="row grow">
+    <div class="col" style="width:820px; gap:8px">
+      <p class="small muted">Retraso promedio de salida en los 10 aeropuertos más grandes, con viento leve</p>
+      <div id="chart-rain"></div>
+      <p class="small muted" style="margin-top:8px">Con viento fuerte y sin lluvia: 12,3 min. Es asociación, no causa: los casos extremos son pocos vuelos.</p>
+    </div>
+    <div class="col fill" style="gap:14px">
+      <p class="small muted">Rutas con más retraso de llegada, con 1.000 vuelos o más</p>
+      <table style="font-size:25px">
+        <tr><th>Ruta</th><th class="r">min</th></tr>
+        <tr><td>Dallas → Knoxville</td><td class="r">17,4</td></tr>
+        <tr><td>Raleigh → Nueva York</td><td class="r">17,3</td></tr>
+        <tr><td>South Bend → Chicago</td><td class="r">17,2</td></tr>
+        <tr><td>Richmond → Nueva York</td><td class="r">16,7</td></tr>
+        <tr><td>Chicago → Denver</td><td class="r">16,6</td></tr>
+      </table>
+      <p style="font-size:27px">Nueva York aparece en 4 de las 10. El promedio general es 4,4 min.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Segunda consulta: cómo influye el clima en la salida, en los 10 aeropuertos más grandes. <em>[Señalar las barras]</em> Sin lluvia, el promedio es 9 minutos. Con lluvia leve se duplica. Con lluvia moderada casi se cuadruplica. El viento solo, en cambio, casi no lo mueve.</p>
+    <p>Ojo: esto es asociación, no causa, y los casos extremos tienen pocos vuelos.</p>
+    <p>Tercera consulta: las rutas con más retraso de llegada, contando solo las que tienen al menos mil vuelos. Nueva York aparece en 4 de las 10. Y el retraso de estas rutas es casi 4 veces el promedio general. Le paso a Juani con Gold B.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 7 · JUANI =================== -->
+
+<section class="slide" data-speaker="juani" data-title="Gold B">
+  <span class="sign loc where">Gold B</span>
+  <h2>Una tabla para enseñarle a predecir atrasos</h2>
+  <div class="row grow mid" style="gap:36px">
+    <div class="col fill" style="gap:20px">
+      <p class="muted" style="font-size:24px">42 pistas, todas conocidas antes de despegar</p>
+      <div class="row mid" style="gap:20px"><svg class="ico s"><use href="#i-cal"/></svg><div class="blk fill" style="padding-top:10px"><h3 style="margin:0">Calendario</h3><p>mes, día, fin de semana, feriados</p></div></div>
+      <div class="row mid" style="gap:20px"><svg class="ico s"><use href="#i-flag"/></svg><div class="blk fill" style="padding-top:10px"><h3 style="margin:0">Ruta y horario</h3><p>aerolínea, origen, destino, hora</p></div></div>
+      <div class="row mid" style="gap:20px"><svg class="ico s"><use href="#i-rain"/></svg><div class="blk fill" style="padding-top:10px"><h3 style="margin:0">Clima en el origen</h3><p>lluvia, viento, nieve, temperatura</p></div></div>
+      <div class="row mid" style="gap:20px"><svg class="ico s"><use href="#i-clock"/></svg><div class="blk fill" style="padding-top:10px"><h3 style="margin:0">Historial</h3><p>cuánto se atrasaron antes</p></div></div>
+    </div>
+    <span class="link" style="font-size:90px">→</span>
+    <div class="col" style="width:520px; gap:14px">
+      <p class="muted" style="font-size:24px">La respuesta</p>
+      <div class="row" style="gap:14px">
+        <span class="sign loc" style="font-size:96px; padding:20px 34px">1</span>
+        <span class="sign dir" style="font-size:96px; padding:20px 34px">0</span>
+      </div>
+      <p style="font-size:30px">1 si llegó 15 min tarde o más, 0 si no.</p>
+      <p class="muted" style="font-size:24px; margin-top:16px"><b style="color:var(--ink)">4,6 millones de vuelos</b>, completados y con clima. Cada vuelo excluido queda anotado con su motivo.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Gold B es una tabla para enseñarle a un modelo a predecir si un vuelo va a llegar 15 minutos tarde.</p>
+    <p>Cada fila es un vuelo. Tiene la respuesta, uno si llegó tarde y cero si no, y 42 pistas para adivinarla, en cuatro grupos: el calendario, la ruta y el horario, el clima en el aeropuerto de origen, y el historial de cuánto se atrasaron antes esa aerolínea, ese aeropuerto o esa ruta.</p>
+    <p>Entran 4,6 millones de vuelos: los que se completaron, porque un cancelado no tiene hora de llegada, y que salen de aeropuertos con clima. Cada vuelo que queda afuera se anota con su motivo.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="juani" data-title="Sin hacer trampa">
+  <span class="sign loc where">La regla de oro</span>
+  <h2>Predecir sin hacer trampa</h2>
+  <div class="row">
+    <div class="blk stop fill"><h3>Prohibido</h3><p>Todo lo que se sabe después del despegue: la demora real, el rodaje, si se canceló.</p></div>
+    <div class="blk ok fill"><h3>Probado con un test</h3><p>Cambiamos todo lo de después del despegue: ninguna pista cambia. Con trampas metidas a propósito, falla.</p></div>
+  </div>
+  <p class="muted" style="margin:34px 0 12px; font-size:26px">El historial mira los días D−30 a D−2 antes del vuelo:</p>
+  <div id="window-strip"></div>
+  <div class="row" style="margin-top:26px; gap:70px">
+    <div><div class="num n-m" style="color:var(--stop)">37 %</div><div class="unit">de los vuelos del día anterior podían seguir en el aire</div></div>
+    <div><div class="num n-m" style="color:var(--ok)">34 vuelos</div><div class="unit">de 5,7 millones, cortando 2 días antes</div></div>
+  </div>
+  <aside class="notes">
+    <p>La regla de oro de Gold B es no hacer trampa. El modelo predice antes de que el avión salga, así que no puede usar nada que se sepa después: ni la demora real, ni el tiempo de rodaje, ni si se canceló. Sería como estudiar con las respuestas del examen.</p>
+    <p>Lo más delicado fue el historial. Usamos cuánto se atrasaron los vuelos en los últimos 30 días, pero cortamos dos días antes, no uno. <em>[Señalar los números]</em> Lo medimos: con el día anterior, el 37 % de esos vuelos podían seguir volando cuando sale el nuestro. Cortando dos días antes, quedan 34 casos en casi 6 millones.</p>
+    <p>Y lo probamos con un test: cambiamos todo lo que pasa después del despegue y verificamos que ninguna pista cambie. Para estar seguros, metimos trampas a propósito, y el test las detectó.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="juani" data-title="Partición temporal">
+  <span class="sign loc where">Entrenar, validar, probar</span>
+  <h2>Aprender del pasado, probar con el futuro</h2>
+  <div id="split-strip"></div>
+  <div class="row" style="margin-top:44px">
+    <div class="blk fill"><h3>¿Por qué no al azar?</h3><p>Mezclar meses infla la nota. En la vida real se predice el futuro con el pasado.</p></div>
+    <div class="blk fill"><h3>Pocos atrasados</h3><p>Decir siempre "llega a horario" acierta 81 % y no sirve. Mejor medir con PR-AUC.</p></div>
+    <div class="blk fill"><h3>Un solo año</h3><p>Cada parte cae en otra estación. Lo declaramos como limitación.</p></div>
+  </div>
+  <aside class="notes">
+    <p>Por último, cómo se divide la tabla. No es al azar: el modelo aprende con enero a agosto, se ajusta con septiembre y octubre, y se prueba una sola vez con noviembre y diciembre. Así imitamos la vida real: aprender del pasado para predecir el futuro. Si mezcláramos los meses, la nota saldría inflada.</p>
+    <p>Dos avisos para quien entrene el modelo. Hay pocos atrasados, cerca del 19 %, entonces un modelo que diga siempre "llega a horario" acierta 81 % y no sirve para nada: hay que medir con otra métrica, como PR-AUC. Y como tenemos un solo año, cada parte cae en una estación distinta, y lo declaramos.</p>
+    <p>Cierra Judith con el Job, que hace que todo esto corra solo.</p>
+  </aside>
+</section>
+
+<!-- =================== TURNO 8 · JUDITH =================== -->
+
+<section class="slide" data-speaker="judith" data-title="El Job">
+  <span class="sign loc where">Lakeflow Job</span>
+  <h2>Un botón que corre todo, en orden</h2>
+  <div class="row grow" style="gap:40px">
+    <div class="col" style="width:400px; gap:26px">
+      <div class="blk blue"><h3>Escrito en el repo</h3><p>databricks.yml: se revisa como el código y se recrea con un comando.</p></div>
+      <div class="blk blue"><h3>Código de GitHub</h3><p>Cada corrida trae la rama main.</p></div>
+      <div class="blk blue"><h3>En paralelo</h3><p>Gold A y Gold B se hacen al mismo tiempo. Cómputo serverless: se paga mientras trabaja.</p></div>
+    </div>
+    <div class="fill col" style="gap:8px; justify-content:center">
+      <img class="shot" src="../img/job_dag.png" alt="DAG del Job tpi_vuelos_pipeline: de bronze_flights a gold_star, gold_queries y gold_ml_training">
+      <p class="small muted">Captura previa a sumar las 2 tareas de feriados.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Todo lo que contaron mis compañeros lo corre un Lakeflow Job. Es como el programa de un lavarropas: apretás un botón y hace todos los pasos en orden, solo.</p>
+    <p>No lo armamos a mano: está escrito en un archivo del repositorio, así que se revisa como cualquier código y se puede recrear con un comando. Cada vez que corre, trae el código de GitHub.</p>
+    <p><em>[Señalar el dibujo]</em> Cada caja es una tarea y las flechas dicen qué espera a qué. Lo que no depende entre sí corre en paralelo: por ejemplo, Gold A y Gold B se hacen al mismo tiempo. Y usamos cómputo serverless, que se paga solo mientras trabaja.</p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="judith" data-title="Fallar y reparar">
+  <span class="sign loc where">Lakeflow Job</span>
+  <h2>Correrlo dos veces, fallar y reparar</h2>
+  <div class="row">
+    <div class="blk fill"><h3>Sin duplicar</h3><p>Cada tabla reemplaza lo suyo: correr dos veces da lo mismo.</p></div>
+    <div class="blk fill"><h3>Reintenta</h3><p>El clima espera 15 min entre intentos: el límite de la API es por hora.</p></div>
+    <div class="blk stop fill"><h3>Frena si algo está mal</h3><p>Un control que falla detiene la tarea sin escribir.</p></div>
+  </div>
+  <div class="row grow" style="margin-top:44px">
+    <div class="fill col" style="gap:14px">
+      <span class="sign dir" style="font-size:34px; align-self:flex-start">Repair run</span>
+      <p style="font-size:32px">Si falla una tarea, se vuelve a correr <b>solo esa y las que dependen de ella</b>. Lo probamos rompiendo algo a propósito.</p>
+    </div>
+    <div class="todo fill">A completar: captura de la corrida fallida y su reparación, y duración y costo de la corrida completa.</div>
+  </div>
+  <aside class="notes">
+    <p>El Job tiene tres garantías. Primero, correrlo dos veces no duplica nada: cada tabla reemplaza lo suyo. Segundo, si algo falla, reintenta: la descarga del clima espera 15 minutos entre intentos, porque el límite de la API es por hora. Tercero, si un control de calidad falla, la tarea se frena sin escribir.</p>
+    <p>Y si una tarea falla, no hace falta correr todo de nuevo: con la repair run se re-ejecuta solo esa y las que dependen de ella. La consigna pedía demostrarlo, así que rompimos algo a propósito. <em>[Mostrar la captura de la falla y la reparación, y decir duración y costo de la corrida completa.]</em></p>
+  </aside>
+</section>
+
+<section class="slide" data-speaker="judith" data-title="Cierre">
+  <span class="sign loc where">Llegada</span>
+  <h2>Lo que nos llevamos</h2>
+  <div class="row">
+    <div class="blk fill"><h3>Los datos reales traen sorpresas</h3><p>Octubre en código, el horario de verano. Lo que nos salvó fue medir y verificar con números cada decisión.</p></div>
+    <div class="blk fill"><h3>Lo que declaramos</h3><p>El clima es reconstruido, no un pronóstico real. Un solo año de datos. Disco y Databricks en regiones distintas.</p></div>
+  </div>
+  <div class="grow col" style="justify-content:center">
+    <h1 style="font-size:150px">Gracias.<br>¿Preguntas?</h1>
+  </div>
+  <p class="small muted">github.com/mariangelesalomar-sudo/DataEng_Grupo_1. Decisiones e informe en la carpeta docs.</p>
+  <aside class="notes">
+    <p>Para cerrar, lo que nos llevamos. Los datos reales siempre traen sorpresas: un mes con los aeropuertos en código, una API que no sabe de horario de verano. Lo que nos salvó fue medir y verificar con números cada decisión.</p>
+    <p>Y somos honestos con las limitaciones: el clima es reconstruido y no un pronóstico real, tenemos un solo año de datos, y el disco y Databricks están en regiones distintas.</p>
+    <p>Todo el detalle está en el repositorio, en las decisiones y en el informe. Muchas gracias. ¿Preguntas?</p>
+  </aside>
+</section>
+
+</div></div>
+
+<div id="notes" hidden></div>
+<div id="guion" hidden></div>
+<div id="help" hidden><div class="box">
+  <h2>Cómo usar la presentación</h2>
+  <table>
+    <tr><td><kbd>→</kbd> o <kbd>espacio</kbd></td><td>siguiente slide (o clic en la slide)</td></tr>
+    <tr><td><kbd>←</kbd></td><td>slide anterior</td></tr>
+    <tr><td><kbd>N</kbd></td><td>muestra u oculta el speech de esta slide</td></tr>
+    <tr><td><kbd>G</kbd></td><td>guion completo por orador, para ensayar o imprimir</td></tr>
+    <tr><td><kbd>T</kbd></td><td>cronómetro (otra vez T lo apaga)</td></tr>
+    <tr><td><kbd>F</kbd></td><td>pantalla completa</td></tr>
+    <tr><td><kbd>?</kbd></td><td>esta ayuda</td></tr>
+  </table>
+  <p style="margin-top:14px">Abajo a la izquierda dice quién habla. Al final de cada turno aparece un cartel amarillo con el próximo orador.</p>
+</div></div>
+<div id="timer" hidden>00:00</div>
+<div id="hint">Tecla ? para la ayuda · N muestra el speech</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  const NAMES = { juani: 'Juani', judith: 'Judith', fede: 'Fede', mariangeles: 'Mariángeles' };
+  const deck = document.getElementById('deck');
+  const slides = [...deck.querySelectorAll('.slide')];
+  const notesBox = document.getElementById('notes');
+  const guion = document.getElementById('guion');
+  const help = document.getElementById('help');
+  const timerBox = document.getElementById('timer');
+  const tip = document.getElementById('tip');
+  const nf = (v, d = 1) => v.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  // turnos: slides seguidas del mismo orador
+  const turns = [];
+  slides.forEach((s, i) => {
+    const sp = s.dataset.speaker;
+    if (!turns.length || turns[turns.length - 1].speaker !== sp) turns.push({ speaker: sp, slides: [], title: s.dataset.title });
+    turns[turns.length - 1].slides.push(i);
+    s.dataset.turn = turns.length;
+  });
+
+  // pie: quién habla y, al final de cada turno, el cartel con el próximo orador
+  slides.forEach((s, i) => {
+    const t = +s.dataset.turn;
+    const lastOfTurn = turns[t - 1].slides.at(-1) === i;
+    const nextTurn = turns[t];
+    const foot = document.createElement('div');
+    foot.className = 'foot';
+    const next = lastOfTurn && nextTurn
+      ? `<span class="sign dir next">${NAMES[nextTurn.speaker]}: ${slides[nextTurn.slides[0]].dataset.title}<span class="arr">→</span></span>`
+      : `<span>${i + 1} de ${slides.length}</span>`;
+    foot.innerHTML = `<span class="who">Habla <b>${NAMES[s.dataset.speaker]}</b>, turno ${t} de ${turns.length}</span>${next}`;
+    s.appendChild(foot);
+  });
+
+  function fit() {
+    const k = Math.min(innerWidth / 1600, innerHeight / 900) * 0.98;
+    deck.style.transform = `translate(-50%, -50%) scale(${k})`;
+  }
+  addEventListener('resize', fit);
+  fit();
+
+  let cur = 0;
+  function show(i) {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => s.classList.toggle('active', k === cur));
+    history.replaceState(null, '', '#' + (cur + 1));
+    const s = slides[cur];
+    notesBox.innerHTML = `<div class="h">${NAMES[s.dataset.speaker]}: ${s.dataset.title} (turno ${s.dataset.turn} de ${turns.length})</div>` + (s.querySelector('.notes')?.innerHTML || '');
+  }
+
+  // guion completo, por turno
+  let h = '<h1>Guion: TPI Vuelos Domésticos, Grupo 1</h1><p><em>20 minutos, 8 turnos de unos 2:30. La tecla G vuelve a las slides; Ctrl+P imprime el guion.</em></p>';
+  turns.forEach((t, k) => {
+    h += `<h2>Turno ${k + 1}: ${NAMES[t.speaker]} (unos 2:30)</h2>`;
+    t.slides.forEach(i => { h += `<h3>Slide ${i + 1}: ${slides[i].dataset.title}</h3>` + (slides[i].querySelector('.notes')?.innerHTML || ''); });
+  });
+  guion.innerHTML = h;
+
+  let t0 = 0, tick = 0;
+  function toggleTimer() {
+    if (timerBox.hidden) {
+      timerBox.hidden = false; t0 = Date.now();
+      tick = setInterval(() => {
+        const s = Math.floor((Date.now() - t0) / 1000);
+        timerBox.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      }, 250);
+    } else { timerBox.hidden = true; clearInterval(tick); timerBox.textContent = '00:00'; }
+  }
+
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === '?' ) { help.hidden = !help.hidden; return; }
+    if (k === 'escape') { help.hidden = true; return; }
+    if (!guion.hidden && k !== 'g') return;
+    if (['arrowright', 'arrowdown', ' ', 'pagedown', 'enter'].includes(k)) { e.preventDefault(); show(cur + 1); }
+    else if (['arrowleft', 'arrowup', 'pageup', 'backspace'].includes(k)) { e.preventDefault(); show(cur - 1); }
+    else if (k === 'home') show(0);
+    else if (k === 'end') show(slides.length - 1);
+    else if (k === 'n') notesBox.hidden = !notesBox.hidden;
+    else if (k === 'g') { guion.hidden = !guion.hidden; document.body.classList.toggle('guion-mode', !guion.hidden); }
+    else if (k === 't') toggleTimer();
+    else if (k === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  });
+  help.addEventListener('click', () => { help.hidden = true; });
+  deck.addEventListener('click', e => show(cur + (e.clientX > innerWidth / 3 ? 1 : -1)));
+  setTimeout(() => { document.getElementById('hint').style.opacity = 0; }, 7000);
+
+  document.addEventListener('mousemove', e => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    if (t) {
+      tip.textContent = t.dataset.tip;
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+      tip.style.opacity = 1;
+    } else tip.style.opacity = 0;
+  });
+
+  // ---------- gráficos: una serie cada uno, azul de carta ----------
+  const BLUE = '#2457a6';
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const hPath = (x, y, w, h, r) => { r = Math.min(r, w / 2, h / 2); return `M${x},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x} Z`; };
+  const vPath = (x, b, w, h, r) => { r = Math.min(r, w / 2, h / 2); return `M${x},${b} V${b - h + r} Q${x},${b - h} ${x + r},${b - h} H${x + w - r} Q${x + w},${b - h} ${x + w},${b - h + r} V${b} Z`; };
+
+  function hbar(id, rows, o) {
+    const W = o.width, rowH = o.rowH, gap = o.gap, lw = o.labelW, vw = o.valueW || 90;
+    const H = rows.length * (rowH + gap) - gap;
+    const max = o.max, plotW = W - lw - vw, fs = o.font || 22;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.aria)}">`;
+    rows.forEach((r, i) => {
+      const y = i * (rowH + gap), w = Math.max(2, plotW * r.value / max);
+      s += `<text x="${lw - 14}" y="${y + rowH / 2}" class="lbl" text-anchor="end" dominant-baseline="central" style="font-size:${fs}px">${esc(r.label)}</text>`;
+      s += `<path d="${hPath(lw, y, w, rowH, 4)}" fill="${BLUE}"/>`;
+      s += `<text x="${lw + w + 10}" y="${y + rowH / 2}" class="val" dominant-baseline="central" style="font-size:${fs}px">${o.fmt(r.value)}</text>`;
+      s += `<rect x="0" y="${y - gap / 2}" width="${W}" height="${rowH + gap}" fill="transparent" data-tip="${esc(r.tip || r.label + ': ' + o.fmt(r.value))}"/>`;
+    });
+    s += `<line x1="${lw}" y1="0" x2="${lw}" y2="${H}" class="base"/></svg>`;
+    document.getElementById(id).innerHTML = s;
+  }
+
+  function vbar(id, rows, o) {
+    const W = o.width, H = o.height, top = 44, bottom = 44, left = 50;
+    const plotH = H - top - bottom, slot = (W - left) / rows.length, bw = slot - 2 - o.pad * 2, base = top + plotH;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.aria)}">`;
+    o.ticks.forEach(t => {
+      const y = base - plotH * t / o.max;
+      s += `<line x1="${left}" y1="${y}" x2="${W}" y2="${y}" class="grid"/><text x="${left - 10}" y="${y}" class="axis-t" text-anchor="end" dominant-baseline="central">${t}</text>`;
+    });
+    rows.forEach((r, i) => {
+      const x = left + i * slot + o.pad + 1, h = plotH * r.value / o.max;
+      s += `<path d="${vPath(x, base, bw, h, 4)}" fill="${BLUE}"/>`;
+      s += `<text x="${x + bw / 2}" y="${base + 30}" class="axis-t" text-anchor="middle" style="font-size:21px">${r.label}</text>`;
+      if (r.show) s += `<text x="${x + bw / 2}" y="${base - h - 12}" class="val" text-anchor="middle" style="font-size:24px">${nf(r.value)}</text>`;
+      s += `<rect x="${left + i * slot}" y="${top}" width="${slot}" height="${plotH + bottom}" fill="transparent" data-tip="${esc(r.full + ': ' + nf(r.value) + ' % de vuelos con llegada demorada')}"/>`;
+    });
+    s += `<line x1="${left}" y1="${base}" x2="${W}" y2="${base}" class="base"/></svg>`;
+    document.getElementById(id).innerHTML = s;
+  }
+
+  // Consulta 1 (gold.q1, corrida completa del Job del 16/12/2026)
+  const ms = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const msFull = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const monthly = [21.0, 23.3, 19.4, 17.2, 18.3, 23.5, 20.9, 18.7, 13.0, 12.4, 15.3, 20.6];
+  vbar('chart-months', monthly.map((v, i) => ({ label: ms[i], full: msFull[i], value: v, show: [1, 5, 9].includes(i) })),
+    { width: 760, height: 500, max: 25, ticks: [0, 5, 10, 15, 20, 25], pad: 9, aria: 'Porcentaje de vuelos con llegada demorada por mes en 2015: picos en febrero (23,3) y junio (23,5), mínimo en octubre (12,4)' });
+
+  hbar('chart-airlines', [
+    ['Spirit', 29.7], ['Frontier', 26.2], ['JetBlue', 22.6], ['American Eagle', 21.7], ['United', 20.6],
+    ['Atlantic Southeast', 19.7], ['Virgin America', 19.2], ['Southwest', 19.0], ['US Airways', 18.8],
+    ['Skywest', 18.7], ['American', 18.3], ['Delta', 13.6], ['Alaska', 13.0], ['Hawaiian', 11.3],
+  ].map(([l, v]) => ({ label: l, value: v })),
+    { width: 600, rowH: 25, gap: 8, labelW: 230, valueW: 70, max: 30, font: 21, fmt: v => nf(v), aria: 'Porcentaje anual de vuelos con llegada demorada por aerolínea, de Spirit (29,7) a Hawaiian (11,3)' });
+
+  // Consulta 2 (gold.q2): retraso de salida por precipitación, con viento leve
+  hbar('chart-rain', [
+    { label: 'Sin lluvia', value: 9.1, tip: 'Sin lluvia, viento leve: 9,1 min (1.779.613 vuelos)' },
+    { label: 'Lluvia leve', value: 19.1, tip: 'Lluvia leve, viento leve: 19,1 min (171.910 vuelos)' },
+    { label: 'Lluvia moderada', value: 34.4, tip: 'Lluvia moderada, viento leve: 34,4 min (12.686 vuelos)' },
+    { label: 'Lluvia fuerte', value: 32.5, tip: 'Lluvia fuerte, viento leve: 32,5 min (solo 1.140 vuelos)' },
+  ], { width: 820, rowH: 74, gap: 28, labelW: 240, valueW: 120, max: 36, font: 28, fmt: v => nf(v) + ' min', aria: 'Retraso promedio de salida con viento leve: sin lluvia 9,1 min, lluvia leve 19,1, moderada 34,4, fuerte 32,5' });
+
+  // Gold B: ventana del historial (D-30 a D-2 entran; D-1 y D no)
+  (() => {
+    const cells = [['D−30', 'in'], ['D−29', 'in'], ['…', 'in'], ['D−4', 'in'], ['D−3', 'in'], ['D−2', 'in'], ['D−1', 'out'], ['D', 'day']];
+    const W = 1400, h = 78, g = 6, cw = (W - g * 7) / 8;
+    let s = `<svg viewBox="0 0 ${W} ${h + 36}" width="${W}" height="${h + 36}" role="img" aria-label="Ventana del historial: entran los días D-30 a D-2; el día anterior y el mismo día no entran">`;
+    cells.forEach(([t, k], i) => {
+      const x = i * (cw + g);
+      const fill = k === 'in' ? BLUE : k === 'out' ? '#d5dad5' : '#202326';
+      const ink = k === 'in' ? '#ffffff' : k === 'out' ? '#4f5a57' : '#f5c400';
+      s += `<rect x="${x}" y="0" width="${cw}" height="${h}" rx="4" fill="${fill}"/>`;
+      s += `<text x="${x + cw / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:30px;font-weight:700" fill="${ink}">${t}</text>`;
+    });
+    s += `<text x="${(6 * (cw + g) - g) / 2}" y="${h + 30}" text-anchor="middle" style="font-size:22px" fill="${BLUE}">entra al historial</text>`;
+    s += `<text x="${6 * (cw + g) + cw / 2}" y="${h + 30}" text-anchor="middle" style="font-size:22px" fill="#4f5a57">no entra</text>`;
+    s += `<text x="${7 * (cw + g) + cw / 2}" y="${h + 30}" text-anchor="middle" style="font-size:22px" fill="#18202b">el día del vuelo</text>`;
+    document.getElementById('window-strip').innerHTML = s + '</svg>';
+  })();
+
+  // Gold B: partición temporal, ancho proporcional a los meses
+  (() => {
+    const parts = [
+      { name: 'Entrenar', m: 8, months: 'enero a agosto', n: '3,1 millones de vuelos', p: '20,8 %', fill: BLUE, ink: '#ffffff' },
+      { name: 'Validar', m: 2, months: 'sep. y oct.', n: '0,77 M', p: '12,9 %', fill: '#8fb0dd', ink: '#18202b' },
+      { name: 'Probar', m: 2, months: 'nov. y dic.', n: '0,76 M', p: '18,3 %', fill: '#16386e', ink: '#ffffff' },
+    ];
+    const W = 1400, h = 250, g = 8, unit = (W - g * 2) / 12;
+    let s = `<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="Partición temporal: entrenar enero a agosto (20,8 % llegan tarde), validar septiembre y octubre (12,9 %), probar noviembre y diciembre (18,3 %)">`;
+    let x = 0;
+    parts.forEach(p => {
+      const w = unit * p.m;
+      s += `<rect x="${x}" y="0" width="${w}" height="${h}" rx="4" fill="${p.fill}" data-tip="${p.name}: ${p.months}, ${p.n}, ${p.p} llegan tarde"/>`;
+      s += `<text x="${x + 24}" y="58" style="font-size:40px;font-weight:700" fill="${p.ink}">${p.name}</text>`;
+      s += `<text x="${x + 24}" y="98" style="font-size:24px" fill="${p.ink}">${p.months}</text>`;
+      s += `<text x="${x + 24}" y="178" style="font-size:56px;font-weight:700" fill="${p.ink}">${p.p}</text>`;
+      s += `<text x="${x + 24}" y="218" style="font-size:20px" fill="${p.ink}">llegan tarde, ${p.n}</text>`;
+      x += w + g;
+    });
+    document.getElementById('split-strip').innerHTML = s + '</svg>';
+  })();
+
+  const start = parseInt(location.hash.slice(1), 10);
+  show(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>
