@@ -313,7 +313,129 @@ Archivos `.sql` en `src/tpi_vuelos/gold/sql/`, que usan **solo** la tabla de hec
 
 ---
 
+## Gold B · Tabla de ML
+
+### Resumen de lo construido
+
+| Tabla | Grano | Filas (2015) |
+|---|---|---|
+| `gold.ml_flight_delay_training` | un vuelo completado de los 50 orígenes con clima | 4.636.251 |
+| `gold.ml_flight_delay_training_dictionary` | una columna de la tabla anterior | 47 |
+| `gold.ml_flight_delay_training_exclusions` | un motivo de exclusión por corrida | — |
+
+Tarea `gold_ml_training`: lee solo de silver, así que en el Job corre en paralelo con `gold_star`. Código en `src/tpi_vuelos/gold/ml_training.py`. El diccionario completo está en [gold_b_diccionario.md](gold_b_diccionario.md), el anexo del informe.
+
+Las cifras son de la corrida en Databricks del 16/12/2026, con el clima real (lote `manual-gold-b-20261216`), y coinciden con la prueba previa con Spark local. Las mediciones del corte en D-2 y de la correlación (D29) son de esa prueba local.
+
+### D26. Población y variable objetivo
+
+- **Objetivo:** `label_arrival_delayed_15` = 1 si el vuelo llegó con 15 minutos o más de retraso. El umbral se toma de la config, `flights.delay_threshold_minutes`.
+- **Población:** vuelos completados (ni cancelados ni desviados) con clima en el origen, como pide la consigna.
+- **Embudo, de silver a Gold B:** cada motivo queda en `ml_flight_delay_training_exclusions`. Un control bloqueante verifica que la entrada sea igual a las excluidas más las incluidas: nada se pierde en silencio.
+
+| Paso | Vuelos |
+|---|---|
+| Cuarentena de silver (no llegan a `silver.flights`, D17) | 1.098 |
+| Vuelos en `silver.flights` | 5.817.981 |
+| − Cancelados: sin llegada, no se sabe si habrían llegado tarde | 89.882 |
+| − Desviados: no llegaron al destino programado | 15.185 |
+| − Completados sin demora de llegada (sin objetivo) | 0 |
+| − Origen fuera de los 50 con clima (D24) | 1.076.663 |
+| − Origen con clima pero sin esa hora en `weather_hourly` | 0 |
+| **= Población** | **4.636.251** (80 %) |
+
+### D27. Partición temporal
+
+| Partición | Fechas | Vuelos | % del total | % demorados |
+|---|---|---|---|---|
+| `train` | enero a agosto | 3.109.074 | 67 % | 20,8 % |
+| `validation` | septiembre y octubre | 767.542 | 17 % | 12,9 % |
+| `test` | noviembre y diciembre | 759.635 | 16 % | 18,3 % |
+
+- **Por qué por fecha y no al azar:** el modelo se usaría para predecir vuelos futuros con lo aprendido del pasado, y la partición imita eso.
+  - La tasa de demoras cambia con la época del año: 24,3 % en junio, 12,6 % en octubre, y vuelve a subir en diciembre. Una partición al azar mezclaría las épocas y daría métricas más optimistas de lo real.
+  - Además, el historial (D29) de un vuelo de validación usaría vuelos de prueba que están "en su futuro".
+- **Cortes:** cada partición tiene meses completos. La de prueba incluye las fiestas, la época más difícil. Están en `config/base.toml`: `gold_ml.train_end_date` y `validation_end_date`.
+- **Alternativa descartada:** dejar días de separación entre particiones. No hace falta: las predictoras solo miran hacia atrás, y el objetivo de un vuelo no entra en las predictoras de ningún otro hasta 2 días después.
+
+### D28. Predictoras
+
+Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
+
+| Grupo | Columnas | Por qué se conoce antes |
+|---|---|---|
+| Calendario | mes, día del mes, día de la semana, semana del año, fin de semana | Fecha del vuelo |
+| Ruta y programación | aerolínea, origen, destino, ruta, distancia, duración programada, horas de salida y llegada programadas, si cruza la medianoche | Horario publicado |
+| Congestión programada | salidas programadas desde el origen en esa hora y en ese día | Horario publicado: incluye los vuelos que después se cancelaron, porque eso se sabe recién después |
+| Clima en el origen | las 6 variables de Open-Meteo y las 4 categorías de Gold A (D23) | Supuesto de **pronóstico perfecto** que fija la consigna: el dato es de reanálisis ERA5, no un pronóstico real. Se declara en el informe |
+| Historial | ver D29 | Solo vuelos que ya aterrizaron |
+
+- **Clima de la hora de salida redondeada hacia abajo**, igual que en Gold A (D14). Precipitación, nieve y ráfagas son el acumulado o máximo de la hora anterior a esa hora. Temperatura, viento y nubosidad son de esa hora en punto. Todo es anterior a la salida programada.
+- **No se incluyen:**
+  - La matrícula: falta en algunos vuelos y la asignación del avión puede cambiar el mismo día.
+  - El número de vuelo como categoría: son miles de valores; su comportamiento entra por el historial.
+  - La rotación del avión (tramos previos del mismo avión ese día): es muy predictiva, pero supone conocer de antemano qué avión vuela. Queda como mejora posible.
+
+### D29. Historial sin mirar al futuro
+
+- **Qué:** para un vuelo del día D, la proporción de vuelos demorados y la cantidad de vuelos, calculadas sobre los vuelos **completados de D-30 a D-2**, por 6 claves:
+  - aerolínea;
+  - origen;
+  - destino;
+  - ruta;
+  - origen y hora de salida;
+  - vuelo (aerolínea y número).
+
+  Para la ruta se agrega también el retraso promedio de llegada. `hist_window_days` dice cuántos días de la ventana tienen datos: al principio de enero la historia está incompleta.
+- **Por qué hasta D-2 y no D-1:** el valor viene de config, y la tarea no acepta menos de 2. Medido sobre 2015, con 6 horas de margen por los husos horarios:
+  - **Con corte en D-1:** 2.090.139 vuelos (37 %) podrían seguir en el aire cuando sale el vuelo que se predice, sin que se conozca su demora. Sería fuga de información.
+  - **Con corte en D-2:** quedan **34 de 5.712.914** (0,0006 %), solo vuelos con más de un día de demora. Se acepta y se declara.
+- **Por qué se pueden usar demoras de otros vuelos**, si `arrival_delay` está prohibida: lo prohibido es la operación **del propio vuelo**. Las demoras de vuelos que ya aterrizaron son el "comportamiento histórico previo" que pide la consigna.
+- **Cómo se calcula:**
+  1. Se resume por clave y día.
+  2. Se suma con una ventana de SQL por rango de días calendario (`RANGE BETWEEN 30 PRECEDING AND 2 PRECEDING`).
+
+  El propio día y el anterior nunca entran en el marco de la ventana. Resumir antes de sumar evita cruzar millones de vuelos contra millones. Al correr un rango de fechas, se lee silver desde 30 días antes del inicio.
+- **Señal medida:** la correlación con el objetivo es de 0,10 a 0,18 y estable en las 3 particiones. Un valor cercano a 1 haría sospechar una fuga.
+
+### D30. Nulos y desbalance
+
+- **Clima:** la población exige clima, así que un nulo en las 6 variables es un error de silver. Es un control bloqueante (`clima_completo`), no un dato a completar.
+- **Historial vacío:** la proporción queda **nula** y la cantidad en 0. No se inventan valores: completar los nulos es una decisión de quien entrena el modelo, y con la cantidad y `hist_window_days` tiene con qué decidir. Sin historial de la ruta hay 25.896 filas (0,6 %); del número de vuelo, 70.185 (1,5 %). Las dos cifras se registran como aviso.
+- **Desbalance:** hay alrededor de 19 % de demorados. **No se rebalancea en la tabla**:
+  - Cambiaría la proporción real de validación y prueba, que tiene que parecerse a lo que el modelo vería en producción.
+  - La forma de compensarlo depende del algoritmo.
+
+  Se informa el % por partición y se recomienda usar pesos por clase y medir con PR-AUC además de ROC-AUC.
+
+### D31. Garantías contra la fuga
+
+1. **Lista de columnas permitidas, no de prohibidas:** la tabla tiene exactamente las columnas del diccionario. Si aparece una columna sin documentar, o con otro tipo, la tarea falla antes de escribir.
+   - Un test verifica que ninguna columna de operación real, estado final o causas (`OUTCOME_COLUMNS`) esté en la tabla.
+   - Otro test verifica que el SQL use la demora del propio vuelo solo para el objetivo.
+2. **Test de perturbación** (`tests/test_gold_ml_spark.py`):
+   - Se cambia todo lo que se conoce después de la salida: demoras, tiempos reales, causas y estado final, del propio vuelo y de todos los vuelos de D-1 en adelante.
+   - Se verifica que **ninguna predictora cambie**.
+   - El test se validó metiendo fugas a propósito: una ventana hasta D-1 y una predictora contaminada con el rodaje del propio vuelo. En los dos casos falla.
+3. **Tests de los bordes de la ventana:** D-31 no entra, D-30 sí, D-2 sí, D-1 no, el mismo día no y el día siguiente no.
+
+### D32. Diccionario, registro y re-ejecución
+
+- **El diccionario es la fuente única:** una lista en el código (`dictionary()`) con nombre, tipo, rol, grupo, descripción, origen y momento de disponibilidad de cada columna. De ahí salen:
+  - los **comentarios de Unity Catalog**, que se actualizan en cada corrida;
+  - la tabla `gold.ml_flight_delay_training_dictionary`;
+  - el anexo del informe [gold_b_diccionario.md](gold_b_diccionario.md).
+
+  Un test falla si el anexo no coincide con el código.
+- **Registro de exclusiones:** suma una entrada por corrida, como `silver.dq_results`. Así queda la historia de cada ejecución. Para el informe se usa el último `_batch_id`.
+- **Re-ejecución:** la tabla se reemplaza solo en el rango de fechas de la corrida (`replaceWhere`) y el diccionario se reemplaza completo. Correr dos veces no duplica filas.
+- **Controles de calidad** en `silver.dq_results`:
+  - **Bloqueantes:** objetivo 0/1, partición válida, clima completo, proporciones entre 0 y 1, proporción nula solo sin vuelos, clave única, el embudo cuadra y filas iguales a la población.
+  - **Avisos:** sin historial de ruta o de vuelo, y programación incompleta.
+
+---
+
 ## Pendiente
 
-- Gold B (`ml_flight_delay_training`): diseño propuesto, falta implementarlo.
+- Gold B: agregar los feriados si se hace F3 (dos columnas de calendario más).
 - Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.

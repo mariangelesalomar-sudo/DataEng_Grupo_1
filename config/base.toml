@@ -100,6 +100,21 @@ frost_max_temp_c = 0.0         # helada: temperatura menor a este valor
 # Lectura de gold para la cátedra: usuario o grupo de Unity Catalog. Vacío = no se otorga.
 reader_principal = ""
 
+[gold_ml]
+# Gold B: tabla de entrenamiento para ML (D26 a D32 en docs/decisiones.md). Usa los mismos
+# aeropuertos con clima ([gold] weather_top_n) y las mismas categorías de clima que Gold A.
+table = "ml_flight_delay_training"
+dictionary_table = "ml_flight_delay_training_dictionary"    # diccionario de datos (una fila por columna)
+exclusions_table = "ml_flight_delay_training_exclusions"    # registro: filas que entran, se excluyen y por qué
+# Partición temporal (inclusive): train hasta train_end_date, validation hasta validation_end_date,
+# test el resto. Por fecha, no al azar: se entrena con el pasado y se evalúa con el futuro.
+train_end_date = "2015-08-31"
+validation_end_date = "2015-10-31"
+# Historial: para un vuelo del día D se usan los vuelos completados de D - from a D - to (inclusive).
+# to >= 2: un vuelo de D-1 puede seguir en el aire cuando sale uno de D (ver D29).
+history_from_days_before = 30
+history_to_days_before = 2
+
 [airport_coordinate_overrides]
 # airports.csv no trae coordenadas para estos 3 aeropuertos. Se completan desde OurAirports
 # (consultado el 2026-12-11). Solo se usan si airports.csv no tiene coordenadas válidas:

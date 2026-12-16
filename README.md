@@ -38,18 +38,17 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 | Bronze clima (F2) | ✅ 2015 completo, 0 errores | `bronze.weather_raw` (3.864 filas) |
 | Silver clima | ✅ 2015 completo, 10 controles de calidad OK | `silver.weather_hourly` (2.820.414 filas), `silver.dq_results` |
 | Silver vuelos | ✅ 2015 completo en Databricks, controles bloqueantes en 0 | `silver.flights` (5.817.981), `silver.flights_quarantine` (1.098), `silver.airport_code_map` (307) |
-| Silver referencia (aerolíneas y aeropuertos) | 🧪 código y tests listos (D20); falta correrlo en Databricks | `silver.airlines`, `silver.airports` |
-| Gold A (estrella + 3 consultas) | 🧪 código y tests listos, probado con Spark local sobre 2015 completo (D21 a D25); falta correrlo en Databricks | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
-| Gold B (dataset de ML) | ⏳ pendiente | `gold.ml_flight_delay_training` |
+| Silver referencia (aerolíneas y aeropuertos) | ✅ cargado en Databricks (D20): 14 aerolíneas, 322 aeropuertos | `silver.airlines`, `silver.airports` |
+| Gold A (estrella + 3 consultas) | ✅ cargado en Databricks (D21 a D25): 5.817.981 vuelos, controles bloqueantes en 0, las 3 consultas guardadas | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
+| Gold B (dataset de ML) | ✅ cargado en Databricks (D26 a D32): 4.636.251 vuelos (train 3.109.074 · validation 767.542 · test 759.635), controles bloqueantes en 0 | `gold.ml_flight_delay_training`, `gold.ml_flight_delay_training_dictionary`, `gold.ml_flight_delay_training_exclusions` |
 | Lakeflow Job desde el repo | ⏳ pendiente | — |
 | Dashboard | ⏳ a decidir (Databricks AI/BI o Power BI) | — |
 
 ### Próximos pasos
 
-1. **Infraestructura:** el catálogo hoy guarda en el almacenamiento por defecto de Databricks. Falta crear la ADLS Gen2 y la External Location en el Resource Group del workspace y mudar el catálogo (ver [docs/arquitectura.md](docs/arquitectura.md)).
-2. **Gold A en Databricks:** `silver_reference`, `gold_star` y `gold_queries` (ver abajo), después de la mudanza.
-3. **Gold B** (dataset de entrenamiento con partición temporal).
-4. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada.
+1. **Lakeflow Job** que corra las tareas de `jobs/` desde este repo, con parámetros, reintentos y una *repair run* demostrada. `gold_ml_training` corre en paralelo con `gold_star`: los dos leen solo silver.
+2. **Lectura para la cátedra** sobre `gold` y sobre el repo (falta saber qué usuario usar).
+3. **Informe**, con las decisiones de [docs/decisiones.md](docs/decisiones.md) y las evidencias.
 
 ---
 
@@ -66,13 +65,15 @@ src/tpi_vuelos/         paquete Python
   bronze/errors.py      registro de errores de ingesta común (bronze.ingestion_errors)
   flights/              lógica de los vuelos: bronze.py (CSV tal cual + errores), silver.py (tipos, clave, octubre, cuarentena),
                         reference.py (silver.airlines y silver.airports)
-  gold/                 star.py (modelo estrella y categorías de clima), queries.py y sql/ (las 3 consultas)
+  gold/                 star.py (modelo estrella y categorías de clima), queries.py y sql/ (las 3 consultas),
+                        ml_training.py (tabla de ML, su diccionario y su registro de exclusiones)
   tables.py             escritura de tablas Delta y comentarios de Unity Catalog
   tasks/                tareas con argumentos (lo que corre el Job)
 jobs/                   puntos de entrada finos de cada tarea (agregan src/ al path)
 tests/                  tests unitarios (pytest), corren sin Databricks
 docs/decisiones.md      decisiones de diseño, base del informe
 docs/arquitectura.md    arquitectura, infraestructura de Azure y evidencias
+docs/gold_b_diccionario.md  diccionario de datos de Gold B (anexo del informe; se genera del código)
 Notebooks/              exploración
 ```
 
@@ -141,6 +142,25 @@ python jobs/gold_queries.py                 # además guarda el resultado en gol
 
 ---
 
+## Gold B: tabla para machine learning
+
+Lee solo de silver (no depende de Gold A). Una fila por vuelo completado de los 50 orígenes con clima, con el objetivo (llegada con 15 minutos o más de retraso), predictoras disponibles antes de la salida programada y la partición temporal (`split`). La tabla se reemplaza por rango de fechas: se puede volver a correr sin duplicar.
+
+```bash
+python jobs/gold_ml_training.py --dry-run   # embudo de exclusiones, filas por partición y controles; no escribe
+python jobs/gold_ml_training.py             # la tabla, su diccionario y el registro de exclusiones
+```
+
+- **Sin fuga de información:** el historial usa solo vuelos de D-30 a D-2 y ninguna predictora usa la operación real del vuelo. Lo verifica un test que cambia todo lo posterior a la salida y comprueba que las predictoras no cambien (D29 y D31).
+- **Cortes de la partición y ventana del historial:** `[gold_ml]` en `config/base.toml`.
+- **Diccionario de datos:** se genera del código y llega a Unity Catalog (comentarios y `gold.ml_flight_delay_training_dictionary`) y al anexo [docs/gold_b_diccionario.md](docs/gold_b_diccionario.md). Si cambia una columna, regenerar el anexo (un test avisa si quedó viejo):
+
+```bash
+PYTHONPATH=src python -c "from tpi_vuelos.config import load_config; from tpi_vuelos.gold import ml_training as ml; print(ml.dictionary_markdown(ml.MlParams.from_config(load_config())), end='')" > docs/gold_b_diccionario.md
+```
+
+---
+
 ## Clima: cómo correr cada paso
 
 Los tres pasos se pueden volver a correr sin duplicar datos.
@@ -187,7 +207,7 @@ python jobs/silver_weather.py --start-date 2015-01-01 --end-date 2015-12-31
 python -m pytest
 ```
 
-Prueban la lógica sin conectarse a Databricks ni a la API: config, armado de llamadas y pesos, límites, selección de aeropuertos, conversión de horas (incluidos los cambios de horario de verano) y estructura del SQL de Silver.
+Prueban la lógica sin conectarse a Databricks ni a la API: config, armado de llamadas y pesos, límites, selección de aeropuertos, conversión de horas (incluidos los cambios de horario de verano), estructura del SQL de Silver y Gold, y la ausencia de fuga en Gold B. Los tests marcados `spark` corren el SQL real con un Spark local (necesitan Java); si no hay, se saltean.
 
 ---
 
