@@ -176,6 +176,7 @@ databricks bundle run tpi_vuelos_pipeline                         # lo corre: �
 - **Parámetros:** `catalog`, `start_date` y `end_date`. Se cambian al lanzar una corrida, por ejemplo con *Run now with different parameters*.
 - **Re-ejecutable:** correrlo dos veces deja las mismas tablas, sin duplicar filas. `bronze_weather` saltea los meses que ya están en bronze.
 - Un test ([tests/test_job_bundle.py](tests/test_job_bundle.py)) verifica que el YAML coincida con el código: archivos, parámetros que acepta cada tarea y dependencias.
+- **Repair run:** cómo provocar una falla controlada y reparar re-ejecutando solo lo necesario, en [docs/repair_run.md](docs/repair_run.md).
 
 ---
 

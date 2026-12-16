@@ -458,9 +458,19 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 
 ![DAG del Lakeflow Job tpi_vuelos_pipeline](img/job_dag.png)
 
-> ⏳ **A completar:**
-> - una corrida fallida a propósito y su *repair run*, que re-ejecuta solo lo necesario;
-> - una corrida completa y exitosa, con su duración y costo estimado.
+**Corrida completa.**
+
+> ⏳ **A completar:** captura de la corrida con todas las tareas en verde, duración total y costo (de Cost analysis o de `system.billing.usage`).
+
+**Falla y reparación.** Simulamos un error de operador: lanzamos el Job con `end_date = 2015-12-32`, una fecha imposible.
+
+- **Las tareas que usan fechas fallan al leer el parámetro**, antes de leer o escribir cualquier tabla. Los reintentos no lo arreglan: un parámetro mal puesto falla igual cada vez.
+- **Las que no usan fechas terminan bien:** `bronze_flights`, `weather_airports` y `silver_reference`.
+- **Las que dependen de una tarea fallida no llegan a correr** (*Upstream failed*).
+
+Después reparamos la corrida (*Repair run*) con `end_date = 2015-12-31`. Databricks volvió a correr solo las tareas que habían fallado y las que dependían de ellas. Las tres que ya habían terminado bien conservaron su resultado. El guion completo está en [`docs/repair_run.md`](repair_run.md).
+
+> ⏳ **A completar:** capturas de la corrida fallida (DAG y error de una tarea), del diálogo de *Repair run* y de la corrida reparada en verde, más la duración de la reparación comparada con la de la corrida completa.
 
 ---
 
