@@ -47,7 +47,7 @@ def flight(fid, day, origin, dest, hour=14, airline="AA", dep_delay=0, arr_delay
 
 
 @pytest.fixture(scope="module")
-def star(spark):
+def star(spark, us_holidays):
     # Bronze de referencia (texto) -> silver.airlines / silver.airports con el SQL real
     spark.createDataFrame(
         [("AA", "American Airlines Inc.", *LINEAGE), ("DL", "Delta Air Lines Inc.", *LINEAGE)],
@@ -90,14 +90,15 @@ def star(spark):
 
     results = gs.build_star(
         spark, flights="silver_flights", airlines="silver_airlines", airports="silver_airports",
-        weather_hourly="wh", weather_airports="wa",
+        weather_hourly="wh", weather_airports="wa", holidays=us_holidays, holiday_country="US",
         target=gs.StarTables("g.fact", "g.dim_date", "g.dim_airline", "g.dim_airport", "g.dim_weather"),
         dq_table="dq", start=date(2015, 1, 1), end=date(2015, 1, 31), batch_id="b1", top_n=1,
         delay_threshold=15, thresholds=T, dry_run=True,
     )
     fact = {r.flight_id: r for r in spark.table("_fact").collect()}
     weather = {r.weather_key: r for r in spark.table("_dim_weather").collect()}
-    return {"results": {r.check_name: r for r in results}, "fact": fact, "weather": weather}
+    dates = {r.date_key: r for r in spark.table("_dim_date").collect()}
+    return {"results": {r.check_name: r for r in results}, "fact": fact, "weather": weather, "dates": dates}
 
 
 def test_silver_de_referencia_completa_coordenadas_faltantes(spark, star):
@@ -147,6 +148,15 @@ def test_claves_estables_entre_corridas(spark, star):
     keys = {r.airline_code: r.airline_key for r in again}
     assert star["fact"][1].airline_key == keys["AA"]
     assert star["fact"][1].date_key == 20150101
+
+
+def test_dim_date_con_feriados_nacionales(star):
+    d = star["dates"]
+    assert len(d) == 365 and star["results"]["feriados_nacionales_de_todos_los_anios"].passed
+    assert (d[20150101].is_holiday, d[20150101].holiday_name, d[20150101].days_to_nearest_holiday) == (
+        True, "New Year's Day", 0)
+    assert (d[20150212].is_holiday, d[20150212].days_to_nearest_holiday) == (False, 4)  # estatal: no cuenta
+    assert (d[20151231].is_holiday, d[20151231].days_to_nearest_holiday) == (False, 1)  # Año Nuevo 2016
 
 
 def test_indicadores_de_puntualidad(star):

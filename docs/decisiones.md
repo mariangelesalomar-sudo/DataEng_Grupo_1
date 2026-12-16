@@ -364,7 +364,7 @@ Las elegidas, por grupo, con lo que se sabe antes de la salida programada:
 
 | Grupo | Columnas | Por qué se conoce antes |
 |---|---|---|
-| Calendario | mes, día del mes, día de la semana, semana del año, fin de semana | Fecha del vuelo |
+| Calendario | mes, día del mes, día de la semana, semana del año, fin de semana; feriado nacional y días al feriado más cercano (D37) | Fecha del vuelo; los feriados se publican con años de anticipación |
 | Ruta y programación | aerolínea, origen, destino, ruta, distancia, duración programada, horas de salida y llegada programadas, si cruza la medianoche | Horario publicado |
 | Congestión programada | salidas programadas desde el origen en esa hora y en ese día | Horario publicado: incluye los vuelos que después se cancelaron, porque eso se sabe recién después |
 | Clima en el origen | las 6 variables de Open-Meteo y las 4 categorías de Gold A (D23) | Supuesto de **pronóstico perfecto** que fija la consigna: el dato es de reanálisis ERA5, no un pronóstico real. Se declara en el informe |
@@ -514,9 +514,21 @@ En `silver.dq_results`, con `quality.py` (el mismo módulo que vuelos y Gold):
 
 - El último es un aviso porque EE.UU. tiene **10 feriados federales**, pero Nager marca como nacionales los que rigen en **todos** los estados, que pueden ser alguno menos (por ejemplo, Columbus Day no se observa en todos). El rango está en la config.
 
+### D37. Feriados en Gold A y Gold B
+
+- **Un solo calendario para las dos capas** (`src/tpi_vuelos/gold/holiday_calendar.py`): una fila por día con el nombre del feriado y la distancia al más cercano. Así `dim_date` y Gold B no pueden diferir.
+- **Columnas:**
+  - `dim_date`: `is_holiday`, `holiday_name` y `days_to_nearest_holiday`.
+  - Gold B: `is_holiday` y `days_to_nearest_holiday`, en el grupo Calendario. El nombre queda afuera: son 10 valores y el modelo ya tiene la fecha.
+- **Solo feriados nacionales, en su fecha observada** (D35). El 4 de julio de 2015 cayó sábado: el feriado es el viernes 3 y el sábado 4 queda a 1 día.
+- **`days_to_nearest_holiday`** es la distancia en días al feriado nacional más cercano, antes o después; 0 = es feriado. Mide la cercanía a los fines de semana largos, cuando cambia la demanda. No distingue antes de después: alcanza para una primera versión, y el sentido se puede sumar sin cambiar el resto.
+- **Los bordes del año miran al año vecino:** para el 29/12/2015, el más cercano es Año Nuevo de 2016 (3 días), no Navidad (4). Por eso Gold necesita los feriados de un año más a cada lado, que silver ya trae (D34). Un **control bloqueante** (`feriados_nacionales_de_todos_los_anios`) frena la escritura si falta alguno: sin él, la distancia de fin de año saldría mal sin avisar.
+- **Sin fuga:** los feriados se publican con años de anticipación. Las dos columnas entran al test de perturbación de Gold B como el resto de las predictoras.
+- **En el Job,** `gold_star` y `gold_ml_training` esperan a `silver_holidays`.
+- **Columnas nuevas en una tabla que ya existe.** Gold B se reemplaza por rango (`replaceWhere`), y Delta no acepta columnas nuevas en ese modo. `tables.replace_where` primero las suma con `ALTER TABLE … ADD COLUMNS`, en la misma posición que en el código. Si una corrida no cubre todo el año, las filas de fuera del rango quedan con esas columnas en nulo hasta reprocesarlas. `dim_date` no tiene este problema: se reemplaza completa.
+
 ---
 
 ## Pendiente
 
-- Gold A y B: agregar los feriados nacionales de `silver.holidays` (por ejemplo `is_holiday` y `days_to_nearest_holiday` en `dim_date` y en Gold B). No hay fuga: los feriados se conocen con años de anticipación.
 - Visualización (dashboard de Databricks o Power BI): a decidir por el grupo.

@@ -18,6 +18,8 @@ Decisiones:
   propio día y el anterior nunca entran (un vuelo de D-1 puede seguir en el aire).
 - Congestión: cuenta todos los vuelos programados, incluidos los que después se cancelaron. El
   horario publicado se conoce antes; que se cancelaron, no.
+- Feriados: los nacionales de silver.holidays, con el mismo calendario que dim_date (D37). Se
+  publican con años de anticipación.
 - El diccionario es la fuente única: genera los comentarios de Unity Catalog, la tabla del
   diccionario y el anexo del informe. Si la tabla tiene una columna sin documentar, o con otro
   tipo, la tarea falla antes de escribir.
@@ -35,6 +37,7 @@ from typing import Any
 
 from .. import tables
 from ..quality import Check, CheckResult, count_failures, raise_if_blocking, record_results
+from .holiday_calendar import build_holiday_calendar
 from .star import WeatherThresholds, precipitation_category_sql, wind_category_sql
 
 SPLITS = ("train", "validation", "test")
@@ -156,6 +159,8 @@ def dictionary(p: MlParams) -> tuple[Column, ...]:
     """Las columnas de ml_flight_delay_training, en orden. Es la fuente única de la documentación."""
     schedule = "Antes de la salida: horario publicado"
     calendar = "Antes de la salida: calendario"
+    holidays_known = "Antes de la salida: calendario de feriados, publicado con años de anticipación"
+    holidays_src = "silver.holidays (F3, Nager.Date): solo feriados nacionales, en su fecha observada"
     forecast = "Antes de la salida: supuesto de pronóstico perfecto (dato de reanálisis de la hora de salida)"
     history = f"Antes de la salida: vuelos de D-{p.history_from_days} a D-{p.history_to_days}, ya aterrizados"
     not_predictor = "No es predictora"
@@ -190,6 +195,9 @@ def dictionary(p: MlParams) -> tuple[Column, ...]:
              "Derivada de flight_date", calendar),
         pred("week_of_year", "int", "Calendario", "Semana ISO del año", "Derivada de flight_date", calendar),
         pred("is_weekend", "boolean", "Calendario", "Sábado o domingo", "Derivada de flight_date", calendar),
+        pred("is_holiday", "boolean", "Calendario", "Feriado nacional de EE.UU.", holidays_src, holidays_known),
+        pred("days_to_nearest_holiday", "int", "Calendario",
+             "Días al feriado nacional más cercano, antes o después (0 = es feriado)", holidays_src, holidays_known),
         pred("airline_code", "string", "Ruta y programación", "Código IATA de la aerolínea", f, schedule),
         pred("origin_airport", "string", "Ruta y programación", "Código IATA del aeropuerto de origen", f, schedule),
         pred("destination_airport", "string", "Ruta y programación", "Código IATA del aeropuerto de destino", f, schedule),
@@ -377,6 +385,7 @@ def training_sql(
     *,
     scope_view: str,
     flights: str,
+    holiday_calendar: str,
     start: date,
     end: date,
     data_start: date,
@@ -386,7 +395,8 @@ def training_sql(
 ) -> str:
     """La tabla de entrenamiento: población del rango + calendario, ruta, congestión, clima e historial.
 
-    scope_view es la vista de scope_sql. El historial lee silver desde D-from del primer día del rango.
+    scope_view es la vista de scope_sql y holiday_calendar, la de holiday_calendar_sql para [start, end].
+    El historial lee silver desde D-from del primer día del rango.
     """
     t = thresholds
     history_start = start - timedelta(days=p.history_from_days)
@@ -428,6 +438,8 @@ SELECT
   weekday(pop.flight_date) + 1 AS day_of_week,
   weekofyear(pop.flight_date) AS week_of_year,
   weekday(pop.flight_date) >= 5 AS is_weekend,
+  hc.holiday_name IS NOT NULL AS is_holiday,
+  hc.days_to_nearest_holiday,
   pop.airline_code,
   pop.origin_airport,
   pop.destination_airport,
@@ -461,6 +473,7 @@ LEFT JOIN dep_hour
   ON dep_hour.origin_airport = pop.origin_airport
  AND dep_hour.scheduled_departure_hour_local = pop.scheduled_departure_hour_local
 LEFT JOIN dep_day ON dep_day.origin_airport = pop.origin_airport AND dep_day.flight_date = pop.flight_date
+LEFT JOIN {holiday_calendar} hc ON hc.calendar_date = pop.flight_date
 """
 
 
@@ -540,6 +553,7 @@ TRAINING_CHECKS: tuple[Check, ...] = (
     Check("tasa_nula_solo_sin_vuelos", " OR ".join(
         f"({rate} IS NULL) <> ({count} = 0)" for rate, count in zip(_RATES, _COUNTS))),
     Check("ventana_de_historial_valida", "hist_window_days IS NULL OR hist_window_days < 0"),
+    Check("feriados_completos", "days_to_nearest_holiday IS NULL OR days_to_nearest_holiday < 0"),
     # Avisos: cuántas filas tienen historial vacío (principio del período, rutas o vuelos nuevos)
     Check("ruta_sin_historial", "hist_route_flights = 0", "warn"),
     Check("vuelo_sin_historial", "hist_flight_number_flights = 0", "warn"),
@@ -631,6 +645,8 @@ def build_ml_training(
     quarantine: str,
     weather_hourly: str,
     weather_airports: str,
+    holidays: str,
+    holiday_country: str,
     target: MlTables,
     dq_table: str,
     start: date,
@@ -653,8 +669,10 @@ def build_ml_training(
         flights=flights, weather_hourly=weather_hourly, weather_airports=weather_airports,
         start=start, end=end, p=p,
     )).createOrReplaceTempView("_ml_scope")
+    holidays_coverage = build_holiday_calendar(
+        spark, holidays=holidays, country_code=holiday_country, first=start, last=end, view="_ml_holiday_calendar")
     training = spark.sql(training_sql(
-        scope_view="_ml_scope", flights=flights, start=start, end=end,
+        scope_view="_ml_scope", flights=flights, holiday_calendar="_ml_holiday_calendar", start=start, end=end,
         data_start=_data_start(spark, flights), p=p, thresholds=thresholds, batch_id=batch_id,
     ))
     training.createOrReplaceTempView("_ml_training")
@@ -675,6 +693,7 @@ def build_ml_training(
     results = count_failures(training, TRAINING_CHECKS, unique_key=("flight_id",))
     results.append(funnel_result(rows))
     results.append(rows_match_result(results[0].total_rows, int(reason_counts.get(None, 0))))
+    results.append(holidays_coverage)
 
     for s in spark.sql(
         "SELECT split, count(*) AS n, avg(label_arrival_delayed_15) AS positive_rate "

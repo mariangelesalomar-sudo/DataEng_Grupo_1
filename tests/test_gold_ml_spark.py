@@ -74,6 +74,7 @@ FLIGHTS = [
     flight(24, date(2015, 1, 3)),                           # 1 día de historia
     flight(25, D, hhmm=1455, number=600, arr_delay=None),   # completado sin demora de llegada
 ]
+HOLIDAYS = "us_holidays"  # vista de tests/conftest.py: el 16/2/2015 es Washington's Birthday
 
 
 def weather_rows(flights):
@@ -88,7 +89,7 @@ def build(spark, flights):
     spark.createDataFrame([(1, "ATL"), (2, "LGA")], "rank int, iata_code string").createOrReplaceTempView("wa")
     results = ml.build_ml_training(
         spark, flights="silver_flights", quarantine="", weather_hourly="weather_hourly", weather_airports="wa",
-        target=ml.MlTables("gold.t", "gold.d", "gold.e"), dq_table="dq", start=date(2015, 1, 1),
+        holidays=HOLIDAYS, holiday_country="US", target=ml.MlTables("gold.t", "gold.d", "gold.e"), dq_table="dq", start=date(2015, 1, 1),
         end=date(2015, 12, 31), batch_id="test", params=P, thresholds=T, dry_run=True,
     )
     rows = {r["flight_id"]: r.asDict() for r in spark.table("_ml_training").collect()}
@@ -98,14 +99,15 @@ def build(spark, flights):
 
 
 @pytest.fixture(scope="module")
-def built(spark):
+def built(spark, us_holidays):
     return build(spark, FLIGHTS)
 
 
 def test_controles_bloqueantes_en_cero(built):
     results, _, _ = built
     assert [r.check_name for r in results if r.severity == "error" and not r.passed] == []
-    assert {r.check_name for r in results} >= {"embudo_cuadra", "filas_igual_a_poblacion", "clave_unica(flight_id)"}
+    assert {r.check_name for r in results} >= {"embudo_cuadra", "filas_igual_a_poblacion", "clave_unica(flight_id)",
+                                               "feriados_nacionales_de_todos_los_anios", "feriados_completos"}
 
 
 def test_poblacion_y_motivos_de_exclusion(built):
@@ -147,6 +149,14 @@ def test_particion_objetivo_y_programacion(built):
     assert (rows[TARGET]["scheduled_departure_hour"], rows[TARGET]["crosses_midnight"]) == (14, False)
     assert rows[TARGET]["route"] == "ATL-LGA"
     assert (rows[TARGET]["day_of_week"], rows[TARGET]["is_weekend"]) == (7, True)  # domingo
+
+
+def test_feriados_nacionales(built):
+    _, rows, _ = built
+    # El objetivo es el domingo 15/2: el feriado más cercano es el lunes 16 (Washington's Birthday)
+    assert (rows[TARGET]["is_holiday"], rows[TARGET]["days_to_nearest_holiday"]) == (False, 1)
+    assert (rows[23]["is_holiday"], rows[23]["days_to_nearest_holiday"]) == (True, 0)  # 1/1
+    assert (rows[22]["is_holiday"], rows[22]["days_to_nearest_holiday"]) == (False, 1)  # 10/11, Veterans Day el 11
 
 
 def test_congestion_incluye_los_que_despues_se_cancelaron(built):

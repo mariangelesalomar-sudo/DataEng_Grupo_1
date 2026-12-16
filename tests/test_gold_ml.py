@@ -117,8 +117,8 @@ def test_anexo_del_informe_al_dia():
 # --- SQL ------------------------------------------------------------------------------
 
 def _sql():
-    return ml.training_sql(scope_view="scope", flights="f", start=date(2015, 3, 1), end=date(2015, 3, 31),
-                           data_start=date(2015, 1, 1), p=P, thresholds=T, batch_id="b'1")
+    return ml.training_sql(scope_view="scope", flights="f", holiday_calendar="hc_view", start=date(2015, 3, 1),
+                           end=date(2015, 3, 31), data_start=date(2015, 1, 1), p=P, thresholds=T, batch_id="b'1")
 
 
 def test_el_vuelo_solo_aporta_su_demora_como_objetivo():
@@ -134,6 +134,13 @@ def test_historial_con_ventana_por_dias_de_d30_a_d2():
     assert sql.count("RANGE BETWEEN 30 PRECEDING AND 2 PRECEDING") == len(ml.HISTORY_KEYS)
     assert "BETWEEN DATE'2015-01-30' AND DATE'2015-03-31'" in sql  # historia desde D-30 del inicio
     assert "NOT is_cancelled AND NOT is_diverted AND arrival_delay IS NOT NULL" in sql
+
+
+def test_feriados_por_la_fecha_del_vuelo():
+    sql = _sql()
+    assert "LEFT JOIN hc_view hc ON hc.calendar_date = pop.flight_date" in sql
+    assert {"is_holiday", "days_to_nearest_holiday"} <= {c.name for c in COLUMNS if c.group == "Calendario"}
+    assert "feriados_completos" in {c.name for c in ml.TRAINING_CHECKS}
 
 
 def test_lote_escapado_en_el_sql():
