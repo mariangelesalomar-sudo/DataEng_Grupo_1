@@ -90,4 +90,4 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 
 ## Pendiente
 
-Lakeflow Job, borrar `vuelos_grupo_1_old` (con confirmación) e informe.
+Lectura para la cátedra (`GRANT`, falta saber el usuario), borrar `vuelos_grupo_1_old` (con confirmación) e informe. El Lakeflow Job está terminado: corrida oficial y *repair run* del 16/12/2026.

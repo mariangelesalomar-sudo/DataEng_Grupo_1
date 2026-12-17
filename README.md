@@ -42,13 +42,14 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 | Gold A (estrella + 3 consultas) | ✅ cargado en Databricks (D21 a D25): 5.817.981 vuelos, controles bloqueantes en 0, las 3 consultas guardadas | `gold.fact_flights`, `gold.dim_date`, `gold.dim_airline`, `gold.dim_airport`, `gold.dim_weather`, `gold.q1_…` a `gold.q3_…` |
 | Gold B (dataset de ML) | ✅ cargado en Databricks (D26 a D32): 4.636.251 vuelos (train 3.109.074 · validation 767.542 · test 759.635), controles bloqueantes en 0 | `gold.ml_flight_delay_training`, `gold.ml_flight_delay_training_dictionary`, `gold.ml_flight_delay_training_exclusions` |
 | Feriados (F3, opcional) | ✅ cargado en Databricks (D34 a D36): 2014 a 2016, 14 feriados por año (10 nacionales), controles en 0. Gold A (`dim_date`) y Gold B usan los nacionales (D37), ya cargados en Databricks | `bronze.holidays_raw`, `silver.holidays` |
-| Lakeflow Job desde el repo | 🟡 definido en `databricks.yml` (D33) y desplegado (`tpi_vuelos_pipeline`); corrida completa exitosa el 16/12/2026 con las 9 tareas, antes de los feriados (6 min 51 s). Falta redesplegar con las 11 y la *repair run* | — |
+| Lakeflow Job desde el repo | ✅ desplegado con 11 tareas (D33, `tpi_vuelos_pipeline`). Corrida oficial del 16/12/2026: 6 min 24 s, todo OK al primer intento. *Repair run* demostrada: falla con `end_date` inválida (3 OK, 3 fallidas, 5 sin correr) y reparación de solo esas 8 tareas en 4 min 41 s | — |
 | Dashboard | ✅ desplegado y publicado en Databricks AI/BI (D38), en `dashboard/`: "TPI Vuelos 2015 (Grupo 1)", 4 páginas, los números coinciden con el informe. Usa el SQL Warehouse `tpi-vuelos-dashboard` (2X-Small, serverless, se apaga a los 5 minutos). Se presenta en vivo | — |
 
 ### Próximos pasos
 
-1. **Lakeflow Job:** ya está definido en `databricks.yml`. Falta desplegarlo, hacer una corrida completa y demostrar la *repair run* (ver [Lakeflow Job](#lakeflow-job)).
-2. **Informe**, con las decisiones de [docs/decisiones.md](docs/decisiones.md) y las evidencias.
+1. **Informe:** completar las marcas "A completar" que quedan (capturas y costo del Job en la 9.4) y exportarlo a PDF. Las decisiones están en [docs/decisiones.md](docs/decisiones.md).
+2. **Lectura para la cátedra:** el `GRANT` sobre gold, cuando se sepa qué usuario usará (`reader_principal` en `config/base.toml`).
+3. **Borrar `vuelos_grupo_1_old`**, el respaldo del catálogo antes de la mudanza, con confirmación del grupo.
 
 ---
 
@@ -176,7 +177,7 @@ databricks bundle run tpi_vuelos_pipeline                         # lo corre: �
 - **Parámetros:** `catalog`, `start_date` y `end_date`. Se cambian al lanzar una corrida, por ejemplo con *Run now with different parameters*.
 - **Re-ejecutable:** correrlo dos veces deja las mismas tablas, sin duplicar filas. `bronze_weather` saltea los meses que ya están en bronze.
 - Un test ([tests/test_job_bundle.py](tests/test_job_bundle.py)) verifica que el YAML coincida con el código: archivos, parámetros que acepta cada tarea y dependencias.
-- **Repair run:** cómo provocar una falla controlada y reparar re-ejecutando solo lo necesario, en [docs/repair_run.md](docs/repair_run.md).
+- **Repair run:** cómo provocar una falla controlada y reparar re-ejecutando solo lo necesario, en [docs/repair_run.md](docs/repair_run.md). Se demostró el 16/12/2026 (corrida 996394804003573): con `end_date = 2015-12-32`, la corrida falló en 33 min, con 3 tareas OK, 3 fallidas tras sus reintentos y 5 sin correr. La reparación, con la fecha corregida, volvió a correr solo esas 8 tareas en 4 min 41 s, contra 6 min 24 s de la corrida completa.
 
 ---
 
