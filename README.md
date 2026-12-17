@@ -47,7 +47,7 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 
 ### Próximos pasos
 
-1. **Informe:** completar las marcas "A completar" que quedan (capturas y costo del Job en la 9.4) y exportarlo a PDF. Las decisiones están en [docs/decisiones.md](docs/decisiones.md).
+1. **Informe:** completar el costo del Job en la 9.4 (las capturas ya están) y exportarlo a PDF. Las decisiones están en [docs/decisiones.md](docs/decisiones.md).
 2. **Borrar `vuelos_grupo_1_old`**, el respaldo del catálogo antes de la mudanza, con confirmación del grupo.
 
 ---

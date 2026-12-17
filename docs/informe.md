@@ -138,7 +138,14 @@ No hizo falta volver a llamar a la API del clima. `vuelos_grupo_1_old` queda com
 
 ![Detalles del catálogo vuelos_grupo_1: Storage Root en lunamcdde](img/uc_catalog_details.png)
 
-> ⏳ **A completar (evidencias):** los `GRANT` de lectura a la cátedra, cuando se sepa qué usuario usará.
+**Lectura para la cátedra.** El pipeline da permiso de lectura sobre `gold` a quien se indique en `gold.reader_principal` (`config/base.toml`). Al correr `gold_star`, ejecuta:
+
+```sql
+GRANT USE CATALOG ON CATALOG vuelos_grupo_1 TO `<usuario>`;
+GRANT USE SCHEMA, SELECT ON SCHEMA vuelos_grupo_1.gold TO `<usuario>`;
+```
+
+No lo aplicamos: el TP se presenta en vivo y la cátedra no necesita acceso al workspace (decidido el 16/12/2026). `reader_principal` quedó vacío, y en ese caso no se otorga nada. Si hiciera falta dar acceso, alcanza con completar ese valor y volver a correr el Job, sin tocar código.
 
 ---
 
@@ -447,8 +454,6 @@ El diccionario de datos se escribe una sola vez en el código (`dictionary()` en
 
 ## 9. Pipeline orquestado (Lakeflow Job)
 
-> ⏳ **A completar con Judith** cuando el Job esté armado. Lo que sigue es lo que ya está definido por el código; las marcas indican lo que falta.
-
 ### 9.1 Tareas y dependencias
 
 Cada tarea es un `spark_python_task` que ejecuta un archivo de `jobs/` desde el repositorio (`git_source`, rama `main`). Las dependencias siguen la disponibilidad de los datos:
@@ -515,7 +520,7 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 | Etiquetas de costo | `proyecto=tpi-vuelos`, `equipo=grupo-1`, `materia=data-engineering` | Las mismas que los recursos de Azure: el gasto del Job se puede atribuir |
 | Trigger | Manual | El crédito es limitado. **En producción:** mensual, al publicarse los datos del mes, con las fechas de ese mes como parámetros |
 
-> ⏳ **A completar:** la duración y el costo reales de una corrida completa (sección 9.4).
+Con esta configuración, una corrida completa de 2015 tarda 6 min 24 s (sección 9.4).
 
 ### 9.4 Evidencias
 
@@ -530,19 +535,87 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 
 En la captura, Databricks dibuja `bronze_holidays` en la tercera columna para ordenar el gráfico, pero no depende de ninguna tarea: arranca junto con `bronze_flights`.
 
-**Corrida completa.**
+**Corrida completa.** El 16/12/2026 corrimos el Job completo, con las 11 tareas, sobre 2015 entero: todas terminaron bien, sin reintentos. Duró **6 min 24 s**.
 
-> ⏳ **A completar:** captura de la corrida con todas las tareas en verde, duración total y costo (de Cost analysis o de `system.billing.usage`).
+![Corrida completa: las 11 tareas en verde](img/job_run_ok_graph.png)
 
-**Falla y reparación.** Simulamos un error de operador: lanzamos el Job con `end_date = 2015-12-32`, una fecha imposible.
+La línea de tiempo muestra el paralelismo del DAG:
 
-- **Las tareas que usan fechas fallan al leer el parámetro**, antes de leer o escribir cualquier tabla. Los reintentos no lo arreglan: un parámetro mal puesto falla igual cada vez.
-- **Las que no usan fechas terminan bien:** `bronze_flights`, `weather_airports` y `silver_reference`.
-- **Las que dependen de una tarea fallida no llegan a correr** (*Upstream failed*).
+![Línea de tiempo de la corrida completa](img/job_run_ok_timeline.png)
 
-Después reparamos la corrida (*Repair run*) con `end_date = 2015-12-31`. Databricks volvió a correr solo las tareas que habían fallado y las que dependían de ellas. Las tres que ya habían terminado bien conservaron su resultado. El guion completo está en [`docs/repair_run.md`](repair_run.md).
+| Tarea | Duración |
+|---|---|
+| `bronze_flights` | 2 min 21 s |
+| `bronze_holidays` | 36 s |
+| `silver_holidays` | 28 s |
+| `weather_airports` | 18 s |
+| `bronze_weather` | 12 s (no llamó a la API: 2015 ya estaba en bronze) |
+| `silver_weather` | 1 min 0 s |
+| `silver_flights` | 57 s |
+| `silver_reference` | 53 s |
+| `gold_star` | 2 min 0 s |
+| `gold_ml_training` | 2 min 10 s |
+| `gold_queries` | 30 s |
+| **Suma de las tareas** | **11 min 26 s** |
 
-> ⏳ **A completar:** capturas de la corrida fallida (DAG y error de una tarea), del diálogo de *Repair run* y de la corrida reparada en verde, más la duración de la reparación comparada con la de la corrida completa.
+- **El paralelismo ahorra más del 40 %.** Las tareas suman 11 min 26 s, pero la corrida dura 6 min 24 s. Los feriados terminan antes de que `bronze_flights` acabe, `silver_flights` y `silver_reference` corren junto con la rama del clima, y `gold_star` y `gold_ml_training` corren a la vez.
+- **El camino crítico** es `bronze_flights` → `weather_airports` → `bronze_weather` → `silver_weather` → `gold_star` → `gold_queries`. La tarea más larga es `bronze_flights`, que reescribe los 5,8 millones de vuelos desde el CSV.
+- Los avisos de *Insights* que muestra Databricks en tres tareas son sugerencias de rendimiento, no errores.
+
+> ⏳ **A completar:** el costo de la corrida, de Cost analysis o de `system.billing.usage`.
+
+**Falla y reparación.** Simulamos un error de operador: lanzamos el Job con `end_date = 2015-12-32`, una fecha imposible. Se cambia solo ese parámetro, desde *Run now with different settings*; los demás quedan con su valor por defecto.
+
+![Lanzamiento con end_date = 2015-12-32](img/repair_1_parametros.png)
+
+Durante la corrida se ven los reintentos en acción:
+
+- `bronze_holidays` y `silver_flights` ya fallaron en sus 2 intentos.
+- `bronze_weather` está en *Waiting for retry*, la espera de 15 minutos de su política (D33).
+- Las tareas que dependen de ellas quedan en espera (*Blocked*) o sin correr (*Upstream failed*).
+- Las tres que no usan fechas terminaron bien.
+
+![Corrida en curso: reintentos y tareas bloqueadas](img/repair_2a_reintentando.png)
+
+La corrida termina en **Failed**:
+
+- **3 tareas terminaron bien:** `bronze_flights`, `weather_airports` y `silver_reference`.
+- **3 tareas fallaron:** `bronze_holidays` y `silver_flights` en 2 intentos, y `bronze_weather` en 3.
+- **Las 5 restantes no llegaron a correr** (*Upstream failed*).
+
+![Corrida fallida: estado final de cada tarea](img/repair_2_fallida_dag.png)
+
+En la línea de tiempo, los bloques *idle* (14 y 15 minutos) son las esperas de `bronze_weather` entre reintentos. La corrida dura cerca de media hora, pero en esas esperas no hay cómputo prendido, así que no se paga. También se ve que reintentar no sirve para un error de parámetros: los tres intentos fallan igual.
+
+![Línea de tiempo de la corrida fallida, con las esperas entre reintentos](img/repair_2_fallida_timeline.png)
+
+El error de `silver_flights` muestra dos cosas:
+
+- **Dónde falla:** en la línea que convierte `end_date` (`date.fromisoformat`), antes de cualquier lectura o escritura.
+- **De dónde viene el código:** la ruta incluye el commit `3508ee8`, el de `main` en ese momento. El Job ejecutó exactamente el código del repositorio.
+
+![Error de silver_flights: ValueError al convertir end_date](img/repair_3_error.png)
+
+Para reparar, en *Repair run* se corrige `end_date` a `2015-12-31`. Databricks propone volver a correr **8 tareas**, las que fallaron y las que no llegaron a correr; las 3 que terminaron bien quedan afuera.
+
+![Diálogo de Repair run: 8 tareas y end_date corregida](img/repair_4_dialogo.png)
+
+**Resultado de la reparación.** La corrida terminó en verde. En la línea de tiempo, a partir de la reparación (la línea punteada), aparecen barras solo para las 8 tareas reparadas. `bronze_flights`, `weather_airports` y `silver_reference` no se volvieron a correr: conservan el resultado del primer intento.
+
+![Línea de tiempo: la reparación corre solo 8 tareas](img/repair_5_reparada_timeline.png)
+
+![Corrida reparada: las 11 tareas en verde](img/repair_5_reparada_dag.png)
+
+| | Corrida completa | Reparación |
+|---|---|---|
+| Tareas que corren | 11 | 8 |
+| Duración | 6 min 24 s | 4 min 41 s |
+
+- **La reparación ahorra tiempo y crédito**, porque no repite lo que ya estaba bien. Lo más largo que se evitó fue `bronze_flights`, que tarda 2,5 minutos.
+- **Es seguro volver a correr lo que falló:** las tareas que fallaron no habían escrito nada, y las que se repararon reemplazan su rango sin duplicar (D33).
+- En el DAG final, la cantidad de intentos (*attempts*) de cada tarea reparada suma los intentos fallidos y el que terminó bien.
+
+El guion que seguimos está en [`docs/repair_run.md`](repair_run.md).
 
 ---
 
