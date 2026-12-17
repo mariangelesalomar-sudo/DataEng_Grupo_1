@@ -252,6 +252,9 @@ No anotar acá claves, tokens ni secretos: con el Access Connector no hacen falt
 - [x] Captura del rol asignado al Access Connector sobre la Storage Account: `docs/img/azure_storage_iam.png`.
 - [x] Captura de la External Location con **Test connection** OK: `docs/img/uc_external_location_test.png`.
 - [x] Ubicación del catálogo en nuestra ADLS (pestaña *Details*, equivalente a `DESCRIBE CATALOG EXTENDED vuelos_grupo_1`): `docs/img/uc_catalog_details.png`.
-- [ ] Captura del Git folder en el workspace conectado al repo.
+- [x] El Job toma el código de GitHub (`git_source`), no de un Git folder del workspace. La ruta con el commit de `main` se ve en el error de `docs/img/repair_3_error.png`.
 - [ ] Los `GRANT` a la cátedra.
 - [x] El DAG del Job: `docs/img/job_dag.png`, en la sección 9.4 del informe.
+- [x] Corrida completa (16/12/2026, unos 7 min): `docs/img/job_run_ok_graph.png` y `docs/img/job_run_ok_timeline.png`.
+- [x] Falla a propósito y *repair run*: `docs/img/repair_*.png`, con el guion en `docs/repair_run.md`.
+- [ ] Costo de la corrida (Cost analysis o `system.billing.usage`).
