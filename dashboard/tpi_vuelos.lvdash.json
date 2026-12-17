@@ -123,11 +123,14 @@
       "name": "calidad",
       "displayName": "Controles de calidad, última corrida",
       "queryLines": [
-        "WITH ultima AS (\n",
-        "  SELECT *, dense_rank() OVER (\n",
-        "    PARTITION BY table_name\n",
-        "    ORDER BY try_cast(_batch_id AS BIGINT) DESC NULLS LAST, _batch_id DESC) AS r\n",
+        "WITH lotes AS (\n",
+        "  SELECT *, max(checked_at) OVER (PARTITION BY table_name, _batch_id) AS fin_lote\n",
         "  FROM vuelos_grupo_1.silver.dq_results\n",
+        "), ultima AS (\n",
+        "  SELECT *,\n",
+        "    dense_rank() OVER (PARTITION BY table_name ORDER BY fin_lote DESC, _batch_id DESC) AS r,\n",
+        "    row_number() OVER (PARTITION BY table_name, _batch_id, check_name ORDER BY checked_at DESC) AS r_control\n",
+        "  FROM lotes\n",
         ")\n",
         "SELECT\n",
         "  table_name AS tabla,\n",
@@ -137,7 +140,7 @@
         "  total_rows AS filas_revisadas,\n",
         "  IF(passed, 'Pasa', 'No pasa') AS resultado\n",
         "FROM ultima\n",
-        "WHERE r = 1\n",
+        "WHERE r = 1 AND r_control = 1\n",
         "ORDER BY passed, severity, table_name, check_name\n"
       ]
     }
