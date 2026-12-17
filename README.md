@@ -43,13 +43,12 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 | Gold B (dataset de ML) | ✅ cargado en Databricks (D26 a D32): 4.636.251 vuelos (train 3.109.074 · validation 767.542 · test 759.635), controles bloqueantes en 0 | `gold.ml_flight_delay_training`, `gold.ml_flight_delay_training_dictionary`, `gold.ml_flight_delay_training_exclusions` |
 | Feriados (F3, opcional) | ✅ cargado en Databricks (D34 a D36): 2014 a 2016, 14 feriados por año (10 nacionales), controles en 0. Gold A (`dim_date`) y Gold B usan los nacionales (D37), ya cargados en Databricks | `bronze.holidays_raw`, `silver.holidays` |
 | Lakeflow Job desde el repo | 🟡 definido en `databricks.yml` (D33) y desplegado (`tpi_vuelos_pipeline`); corrida completa exitosa el 16/12/2026 con las 9 tareas, antes de los feriados (6 min 51 s). Falta redesplegar con las 11 y la *repair run* | — |
-| Dashboard | 🟡 armado en Databricks AI/BI (D38), en `dashboard/`. Falta desplegarlo y publicarlo | — |
+| Dashboard | ✅ desplegado y publicado en Databricks AI/BI (D38), en `dashboard/`: "TPI Vuelos 2015 (Grupo 1)", 4 páginas, los números coinciden con el informe. Usa el SQL Warehouse `tpi-vuelos-dashboard` (2X-Small, serverless, se apaga a los 5 minutos). Se presenta en vivo | — |
 
 ### Próximos pasos
 
 1. **Lakeflow Job:** ya está definido en `databricks.yml`. Falta desplegarlo, hacer una corrida completa y demostrar la *repair run* (ver [Lakeflow Job](#lakeflow-job)).
-2. **Lectura para la cátedra** sobre `gold` y sobre el repo (falta saber qué usuario usar).
-3. **Informe**, con las decisiones de [docs/decisiones.md](docs/decisiones.md) y las evidencias.
+2. **Informe**, con las decisiones de [docs/decisiones.md](docs/decisiones.md) y las evidencias.
 
 ---
 

@@ -25,7 +25,7 @@ El test `tests/test_dashboard.py` falla si el `.json` quedó viejo.
 
 ## Desplegarlo (gasta crédito: pedir OK al grupo antes)
 
-1. **Elegir un SQL Warehouse:** en Databricks, SQL Warehouses. Usar el más chico (2X-Small), serverless y con apagado automático a los 5 minutos. Copiar su ID, que está en Overview, "Name and ID".
+1. **Elegir un SQL Warehouse:** en Databricks, SQL Warehouses. Usar el más chico (2X-Small), serverless y con apagado automático a los 5 minutos. Copiar su ID, que está en Overview, "Name and ID". El del grupo es `tpi-vuelos-dashboard` (ID `52b0ef381540e645`).
 2. **Desplegar:**
 
    ```bash
@@ -35,6 +35,8 @@ El test `tests/test_dashboard.py` falla si el `.json` quedó viejo.
    ```
 
    El deploy solo crea el dashboard: no corre nada. **Gasta solo el warehouse, mientras alguien mira el dashboard.** Las 4 páginas leen unos 6 millones de filas, así que tarda segundos.
-3. **Abrir y publicar:** abrirlo en Dashboards, "TPI Vuelos 2015 (Grupo 1)". Para la cátedra, usar Publish. Cada persona ve los datos con sus propios permisos (`embed_credentials: false`), así que la cátedra necesita lectura sobre `vuelos_grupo_1` y permiso de uso del warehouse.
+3. **Abrir:** en Dashboards, "TPI Vuelos 2015 (Grupo 1)". El deploy ya lo deja publicado. Cada persona ve los datos con sus propios permisos (`embed_credentials: false`): para que lo vea alguien de afuera del grupo necesita permiso para ver el dashboard, lectura sobre `vuelos_grupo_1` y permiso de uso del warehouse. El TP se presenta en vivo, así que no se dio acceso a la cátedra.
 
-Si al abrirlo un gráfico no carga, el error de la consulta aparece en el mismo widget. El SQL se probó en un Spark local con datos de prueba, pero el formato del `.json` recién se valida al desplegar. Si hay que ajustarlo, el arreglo va en `generar.py`.
+Si al abrirlo un gráfico no carga, el error de la consulta aparece en el mismo widget. El formato del `.json` recién se valida al desplegar; si hay que ajustarlo, el arreglo va en `generar.py`.
+
+Desplegado el 16/12/2026: las 4 páginas cargan y los números coinciden con el informe (18,6 % de llegadas tarde, 9,1 y 34,4 min de retraso de salida sin lluvia y con lluvia moderada con viento leve, Dallas → Knoxville 17,4 min).

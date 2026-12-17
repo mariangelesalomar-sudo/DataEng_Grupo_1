@@ -82,6 +82,12 @@ Necesita en el PATH el `databricks.exe` de la extensión de VS Code (`~/.vscode/
 - "File Events" falla en el Test connection: Event Grid no está registrado en la suscripción de estudiante. El pipeline no lo usa.
 - Las External Locations `alomar-adls-class-practice` y la de `luna-practice` son de prácticas individuales: no son del TP.
 
+## Dashboard
+
+- Databricks AI/BI (D38), bundle aparte en `dashboard/`: se cambia en `generar.py` y se regenera el `.json` (no editarlo a mano ni desde la interfaz).
+- Desplegado y publicado el 16/12/2026 con el SQL Warehouse `tpi-vuelos-dashboard` (ID `52b0ef381540e645`, 2X-Small, serverless, se apaga a los 5 minutos). Desplegar con `--var="warehouse_id=52b0ef381540e645"`.
+- Se presenta en vivo: la cátedra no tiene acceso al dashboard, al warehouse ni al catálogo, y no hace falta dárselo.
+
 ## Pendiente
 
-Lakeflow Job, lectura para la cátedra, borrar `vuelos_grupo_1_old` (con confirmación), dashboard (Databricks AI/BI o Power BI, a decidir) e informe.
+Lakeflow Job, borrar `vuelos_grupo_1_old` (con confirmación) e informe.

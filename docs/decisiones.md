@@ -542,4 +542,4 @@ En `silver.dq_results`, con `quality.py` (el mismo módulo que vuelos y Gold):
 
 ## Pendiente
 
-- Dashboard: desplegarlo y publicarlo para la cátedra. Ver `dashboard/README.md`.
+- Nada por ahora. El dashboard quedó desplegado y publicado el 16/12/2026 y se presenta en vivo, así que no se da acceso a la cátedra (ver `dashboard/README.md`).
