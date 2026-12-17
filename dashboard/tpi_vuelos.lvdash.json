@@ -1,0 +1,1324 @@
+{
+  "datasets": [
+    {
+      "name": "vuelos",
+      "displayName": "Vuelos (Gold A, un vuelo por fila)",
+      "queryLines": [
+        "SELECT\n",
+        "  d.full_date AS fecha,\n",
+        "  d.is_holiday AS es_feriado,\n",
+        "  a.airline_name AS aerolinea,\n",
+        "  concat(o.iata_code, ' ', coalesce(o.city, '')) AS origen,\n",
+        "  CASE WHEN f.is_completed THEN IF(f.is_arrival_delayed_15, 100, 0) END AS llega_tarde_pct,\n",
+        "  IF(f.is_cancelled, 100, 0) AS cancelado_pct,\n",
+        "  f.arrival_delay AS retraso_llegada_min\n",
+        "FROM vuelos_grupo_1.gold.fact_flights f\n",
+        "JOIN vuelos_grupo_1.gold.dim_date d ON d.date_key = f.date_key\n",
+        "JOIN vuelos_grupo_1.gold.dim_airline a ON a.airline_key = f.airline_key\n",
+        "JOIN vuelos_grupo_1.gold.dim_airport o ON o.airport_key = f.origin_airport_key\n"
+      ]
+    },
+    {
+      "name": "clima",
+      "displayName": "Consulta 2: retraso de salida por clima",
+      "queryLines": [
+        "SELECT\n",
+        "  concat(CASE precipitation_category WHEN 'Sin lluvia' THEN '1' WHEN 'Leve' THEN '2'\n",
+        "         WHEN 'Moderada' THEN '3' ELSE '4' END, ') ', precipitation_category) AS lluvia,\n",
+        "  wind_category AS viento,\n",
+        "  departed_flights AS vuelos,\n",
+        "  avg_departure_delay_min AS retraso_salida_min\n",
+        "FROM (\n",
+        "-- Consigna, consulta 2: retraso promedio de salida según condiciones de precipitación y de viento,\n",
+        "-- para los 10 aeropuertos de origen con más vuelos.\n",
+        "-- Usa solo la tabla de hechos y sus dimensiones.\n",
+        "-- - Los 10 aeropuertos se eligen por vuelos programados en la tabla de hechos (empate: código IATA).\n",
+        "-- - El promedio es sobre los vuelos que salieron (departure_delay no nulo) y con clima conocido.\n",
+        "-- Para correrla en el SQL editor, reemplazar vuelos_grupo_1.gold.fact_flights, vuelos_grupo_1.gold.dim_airport y vuelos_grupo_1.gold.dim_weather por las\n",
+        "-- tablas de vuelos_grupo_1.gold.\n",
+        "WITH top_origins AS (\n",
+        "  SELECT f.origin_airport_key, count(*) AS scheduled_flights\n",
+        "  FROM vuelos_grupo_1.gold.fact_flights f\n",
+        "  JOIN vuelos_grupo_1.gold.dim_airport o ON o.airport_key = f.origin_airport_key\n",
+        "  WHERE f.origin_airport_key <> -1\n",
+        "  GROUP BY f.origin_airport_key, o.iata_code\n",
+        "  ORDER BY scheduled_flights DESC, o.iata_code\n",
+        "  LIMIT 10\n",
+        ")\n",
+        "SELECT\n",
+        "  w.precipitation_category,\n",
+        "  w.wind_category,\n",
+        "  count(*) AS departed_flights,\n",
+        "  round(avg(f.departure_delay), 2) AS avg_departure_delay_min,\n",
+        "  round(100 * count_if(f.is_departure_delayed_15) / count(*), 2) AS departure_delayed_rate_pct\n",
+        "FROM vuelos_grupo_1.gold.fact_flights f\n",
+        "JOIN top_origins t ON t.origin_airport_key = f.origin_airport_key\n",
+        "JOIN vuelos_grupo_1.gold.dim_weather w ON w.weather_key = f.weather_key\n",
+        "WHERE w.is_known AND f.departure_delay IS NOT NULL\n",
+        "GROUP BY w.precipitation_category, w.precipitation_order, w.wind_category, w.wind_order\n",
+        "ORDER BY w.precipitation_order, w.wind_order\n",
+        ") q2\n"
+      ]
+    },
+    {
+      "name": "rutas",
+      "displayName": "Consulta 3: rutas con más retraso",
+      "queryLines": [
+        "SELECT\n",
+        "  concat(origin, ' ', origin_city, ' → ', destination, ' ', destination_city) AS ruta,\n",
+        "  arrived_flights AS vuelos,\n",
+        "  avg_arrival_delay_min AS retraso_llegada_min\n",
+        "FROM (\n",
+        "-- Consigna, consulta 3: las 10 rutas (origen y destino) con mayor retraso promedio de llegada,\n",
+        "-- considerando solo rutas con al menos 1.000 vuelos.\n",
+        "-- Usa solo la tabla de hechos y sus dimensiones.\n",
+        "-- - Ruta = par ordenado (origen, destino): ATL -> LGA y LGA -> ATL son rutas distintas.\n",
+        "-- - \"Al menos 1.000 vuelos\" se cuenta sobre los vuelos con llegada (completados), que son los que\n",
+        "--   entran en el promedio: así cada promedio se apoya en 1.000 observaciones o más.\n",
+        "-- Para correrla en el SQL editor, reemplazar vuelos_grupo_1.gold.fact_flights y vuelos_grupo_1.gold.dim_airport por las tablas de\n",
+        "-- vuelos_grupo_1.gold.\n",
+        "WITH routes AS (\n",
+        "  SELECT\n",
+        "    f.origin_airport_key,\n",
+        "    f.destination_airport_key,\n",
+        "    count(*) AS scheduled_flights,\n",
+        "    count(f.arrival_delay) AS arrived_flights,\n",
+        "    avg(f.arrival_delay) AS avg_arrival_delay\n",
+        "  FROM vuelos_grupo_1.gold.fact_flights f\n",
+        "  WHERE f.origin_airport_key <> -1 AND f.destination_airport_key <> -1\n",
+        "  GROUP BY f.origin_airport_key, f.destination_airport_key\n",
+        "  HAVING count(f.arrival_delay) >= 1000\n",
+        ")\n",
+        "SELECT\n",
+        "  o.iata_code AS origin,\n",
+        "  o.city AS origin_city,\n",
+        "  d.iata_code AS destination,\n",
+        "  d.city AS destination_city,\n",
+        "  r.scheduled_flights,\n",
+        "  r.arrived_flights,\n",
+        "  round(r.avg_arrival_delay, 2) AS avg_arrival_delay_min\n",
+        "FROM routes r\n",
+        "JOIN vuelos_grupo_1.gold.dim_airport o ON o.airport_key = r.origin_airport_key\n",
+        "JOIN vuelos_grupo_1.gold.dim_airport d ON d.airport_key = r.destination_airport_key\n",
+        "ORDER BY r.avg_arrival_delay DESC, o.iata_code, d.iata_code\n",
+        "LIMIT 10\n",
+        ") q3\n"
+      ]
+    },
+    {
+      "name": "particion",
+      "displayName": "Gold B: partición temporal",
+      "queryLines": [
+        "SELECT\n",
+        "  CASE split WHEN 'train' THEN '1) Entrenar: ene a ago'\n",
+        "             WHEN 'validation' THEN '2) Validar: sep y oct'\n",
+        "             ELSE '3) Probar: nov y dic' END AS particion,\n",
+        "  count(*) AS filas,\n",
+        "  round(100 * avg(label_arrival_delayed_15), 1) AS llega_tarde_pct\n",
+        "FROM vuelos_grupo_1.gold.ml_flight_delay_training\n",
+        "GROUP BY split\n"
+      ]
+    },
+    {
+      "name": "calidad",
+      "displayName": "Controles de calidad, última corrida",
+      "queryLines": [
+        "WITH lotes AS (\n",
+        "  SELECT *, max(checked_at) OVER (PARTITION BY table_name, _batch_id) AS fin_lote\n",
+        "  FROM vuelos_grupo_1.silver.dq_results\n",
+        "), ultima AS (\n",
+        "  SELECT *,\n",
+        "    dense_rank() OVER (PARTITION BY table_name ORDER BY fin_lote DESC, _batch_id DESC) AS r,\n",
+        "    row_number() OVER (PARTITION BY table_name, _batch_id, check_name ORDER BY checked_at DESC) AS r_control\n",
+        "  FROM lotes\n",
+        ")\n",
+        "SELECT\n",
+        "  table_name AS tabla,\n",
+        "  check_name AS control,\n",
+        "  IF(severity = 'error', 'Frena la carga', 'Aviso') AS tipo,\n",
+        "  failed_rows AS filas_que_fallan,\n",
+        "  total_rows AS filas_revisadas,\n",
+        "  IF(passed, 'Pasa', 'No pasa') AS resultado\n",
+        "FROM ultima\n",
+        "WHERE r = 1 AND r_control = 1\n",
+        "ORDER BY passed, severity, table_name, check_name\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "demoras",
+      "displayName": "Demoras",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_demoras",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Vuelos domésticos de EE.UU., 2015\n",
+                "Consulta 1: qué parte de los vuelos llega 15 minutos tarde o más. Se cuenta sobre los vuelos que llegaron (sin cancelados ni desviados). Los filtros cambian todos los gráficos de esta página."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_aerolinea",
+            "queries": [
+              {
+                "name": "filtro_aerolinea",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "aerolinea",
+                      "expression": "`aerolinea`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "aerolinea",
+                    "displayName": "Aerolínea",
+                    "queryName": "filtro_aerolinea"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aerolínea"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_origen",
+            "queries": [
+              {
+                "name": "filtro_origen",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "origen",
+                      "expression": "`origen`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "origen",
+                    "displayName": "Aeropuerto de origen",
+                    "queryName": "filtro_origen"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Aeropuerto de origen"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_feriado",
+            "queries": [
+              {
+                "name": "filtro_es_feriado",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "es_feriado",
+                      "expression": "`es_feriado`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "es_feriado",
+                    "displayName": "¿Feriado nacional?",
+                    "queryName": "filtro_es_feriado"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "¿Feriado nacional?"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_vuelos",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "valor",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "valor",
+                  "displayName": "Vuelos programados",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Vuelos programados"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_tarde",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "valor",
+                      "expression": "AVG(`llega_tarde_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "valor",
+                  "displayName": "% que llega tarde",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% que llega tarde"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_retraso",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "valor",
+                      "expression": "AVG(`retraso_llegada_min`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "valor",
+                  "displayName": "Retraso medio de llegada (min)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Retraso medio de llegada (min)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_mes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "DATE_TRUNC(\"MONTH\", `fecha`)"
+                    },
+                    {
+                      "name": "pct_tarde",
+                      "expression": "AVG(`llega_tarde_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mes"
+                },
+                "y": {
+                  "fieldName": "pct_tarde",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "% que llega tarde"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% que llega tarde, por mes"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "b_aerolinea",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuelos",
+                  "fields": [
+                    {
+                      "name": "aerolinea",
+                      "expression": "`aerolinea`"
+                    },
+                    {
+                      "name": "pct_tarde",
+                      "expression": "AVG(`llega_tarde_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "pct_tarde",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "% que llega tarde"
+                },
+                "y": {
+                  "fieldName": "aerolinea",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Aerolínea"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% que llega tarde, por aerolínea"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 5,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "clima",
+      "displayName": "Clima",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_clima",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## ¿Cuánto pesa el clima?\n",
+                "Consulta 2: retraso promedio de salida en los 10 aeropuertos de origen con más vuelos, según la lluvia y el viento de la hora de salida. Es asociación, no causa."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_clima",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "clima",
+                  "fields": [
+                    {
+                      "name": "lluvia",
+                      "expression": "`lluvia`"
+                    },
+                    {
+                      "name": "retraso",
+                      "expression": "SUM(`retraso_salida_min`)"
+                    },
+                    {
+                      "name": "viento",
+                      "expression": "`viento`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "lluvia",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Lluvia"
+                },
+                "y": {
+                  "fieldName": "retraso",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Retraso de salida (min)"
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "viento",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Viento"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Retraso promedio de salida (min), por lluvia y viento"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "nota_clima",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Cómo leerlo**\n",
+                "Cada barra es una combinación de lluvia y viento. Con lluvia moderada el retraso promedio casi cuadruplica el de un día seco.\n",
+                "Las combinaciones extremas tienen pocos vuelos: la tabla de abajo dice cuántos hay en cada una."
+              ]
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "t_clima",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "clima",
+                  "fields": [
+                    {
+                      "name": "lluvia",
+                      "expression": "`lluvia`"
+                    },
+                    {
+                      "name": "viento",
+                      "expression": "`viento`"
+                    },
+                    {
+                      "name": "vuelos",
+                      "expression": "`vuelos`"
+                    },
+                    {
+                      "name": "retraso_salida_min",
+                      "expression": "`retraso_salida_min`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "lluvia",
+                    "title": "Lluvia",
+                    "displayName": "Lluvia",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100000,
+                    "alignContent": "left",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "viento",
+                    "title": "Viento",
+                    "displayName": "Viento",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100001,
+                    "alignContent": "left",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "vuelos",
+                    "title": "Vuelos",
+                    "displayName": "Vuelos",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100002,
+                    "alignContent": "right",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "retraso_salida_min",
+                    "title": "Retraso de salida (min)",
+                    "displayName": "Retraso de salida (min)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100003,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Los números"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "rutas",
+      "displayName": "Rutas",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_rutas",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Las rutas con más retraso\n",
+                "Consulta 3: las 10 rutas con mayor retraso promedio de llegada, entre las que tienen 1.000 vuelos o más. Ida y vuelta son rutas distintas."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_rutas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rutas",
+                  "fields": [
+                    {
+                      "name": "ruta",
+                      "expression": "`ruta`"
+                    },
+                    {
+                      "name": "retraso",
+                      "expression": "SUM(`retraso_llegada_min`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "retraso",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Retraso de llegada (min)"
+                },
+                "y": {
+                  "fieldName": "ruta",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Ruta"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Retraso promedio de llegada (min)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "nota_rutas",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Para comparar**\n",
+                "El retraso medio de llegada de todos los vuelos del año es de unos 4,4 minutos.\n",
+                "Nueva York aparece en 4 de las 10 rutas."
+              ]
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 9
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "modelo",
+      "displayName": "Gold B y calidad",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_modelo",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Gold B y la calidad de los datos\n",
+                "Gold B es la tabla para entrenar un modelo que prediga si un vuelo llega tarde. Se parte por fecha: se aprende del pasado y se prueba con el futuro."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "b_filas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "particion",
+                  "fields": [
+                    {
+                      "name": "particion",
+                      "expression": "`particion`"
+                    },
+                    {
+                      "name": "filas",
+                      "expression": "SUM(`filas`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "particion",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Parte"
+                },
+                "y": {
+                  "fieldName": "filas",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Filas"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Filas de cada parte"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b_positivos",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "particion",
+                  "fields": [
+                    {
+                      "name": "particion",
+                      "expression": "`particion`"
+                    },
+                    {
+                      "name": "pct",
+                      "expression": "SUM(`llega_tarde_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "particion",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Parte"
+                },
+                "y": {
+                  "fieldName": "pct",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "% que llega tarde"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% que llega tarde en cada parte",
+                "showDescription": true,
+                "description": "Validar tiene menos atrasos que el resto: se declara como limitación."
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "t_calidad",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "calidad",
+                  "fields": [
+                    {
+                      "name": "resultado",
+                      "expression": "`resultado`"
+                    },
+                    {
+                      "name": "tabla",
+                      "expression": "`tabla`"
+                    },
+                    {
+                      "name": "control",
+                      "expression": "`control`"
+                    },
+                    {
+                      "name": "tipo",
+                      "expression": "`tipo`"
+                    },
+                    {
+                      "name": "filas_que_fallan",
+                      "expression": "`filas_que_fallan`"
+                    },
+                    {
+                      "name": "filas_revisadas",
+                      "expression": "`filas_revisadas`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "resultado",
+                    "title": "Resultado",
+                    "displayName": "Resultado",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100000,
+                    "alignContent": "left",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "tabla",
+                    "title": "Tabla",
+                    "displayName": "Tabla",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100001,
+                    "alignContent": "left",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "control",
+                    "title": "Control",
+                    "displayName": "Control",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100002,
+                    "alignContent": "left",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "tipo",
+                    "title": "Tipo",
+                    "displayName": "Tipo",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100003,
+                    "alignContent": "left",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "filas_que_fallan",
+                    "title": "Filas que fallan",
+                    "displayName": "Filas que fallan",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100004,
+                    "alignContent": "right",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  },
+                  {
+                    "fieldName": "filas_revisadas",
+                    "title": "Filas revisadas",
+                    "displayName": "Filas revisadas",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 100005,
+                    "alignContent": "right",
+                    "numberFormat": "0,0",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Controles de calidad de la última corrida de cada tabla"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 9
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}
