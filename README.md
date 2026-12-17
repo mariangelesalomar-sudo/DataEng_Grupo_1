@@ -48,8 +48,7 @@ Todo vive en un único Resource Group de Azure: el workspace de Databricks, una 
 ### Próximos pasos
 
 1. **Informe:** completar las marcas "A completar" que quedan (capturas y costo del Job en la 9.4) y exportarlo a PDF. Las decisiones están en [docs/decisiones.md](docs/decisiones.md).
-2. **Lectura para la cátedra:** el `GRANT` sobre gold, cuando se sepa qué usuario usará (`reader_principal` en `config/base.toml`).
-3. **Borrar `vuelos_grupo_1_old`**, el respaldo del catálogo antes de la mudanza, con confirmación del grupo.
+2. **Borrar `vuelos_grupo_1_old`**, el respaldo del catálogo antes de la mudanza, con confirmación del grupo.
 
 ---
 
@@ -140,7 +139,7 @@ python jobs/gold_queries.py                 # además guarda el resultado en gol
 
 - Las consultas están en [src/tpi_vuelos/gold/sql/](src/tpi_vuelos/gold/sql/) y usan solo la tabla de hechos y las dimensiones.
 - Clima: solo los 50 orígenes con más vuelos; el resto apunta al miembro "Sin dato" de `dim_weather`. Categorías y umbrales: D23.
-- Lectura para la cátedra: completar `gold.reader_principal` en `config/base.toml` y correr `gold_star`.
+- Lectura de gold para otro usuario: completar `gold.reader_principal` en `config/base.toml` y correr `gold_star`. No se usa: el TP se presenta en vivo y la cátedra no necesita acceso (decidido el 16/12/2026).
 
 ---
 
