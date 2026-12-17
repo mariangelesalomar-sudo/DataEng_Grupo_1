@@ -94,13 +94,18 @@ FROM {GOLD}.ml_flight_delay_training
 GROUP BY split
 """
 
-# La última corrida de cada tabla (_batch_id es el run_id del Job; si no es número, va al final).
+# La última corrida de cada tabla: el lote que terminó más tarde (checked_at). El run_id del Job no
+# sirve para ordenar porque no crece con el tiempo. Dentro del lote, la última fila de cada control:
+# un reintento o una repair run repiten el run_id.
 CALIDAD_SQL = f"""
-WITH ultima AS (
-  SELECT *, dense_rank() OVER (
-    PARTITION BY table_name
-    ORDER BY try_cast(_batch_id AS BIGINT) DESC NULLS LAST, _batch_id DESC) AS r
+WITH lotes AS (
+  SELECT *, max(checked_at) OVER (PARTITION BY table_name, _batch_id) AS fin_lote
   FROM {CATALOG}.silver.dq_results
+), ultima AS (
+  SELECT *,
+    dense_rank() OVER (PARTITION BY table_name ORDER BY fin_lote DESC, _batch_id DESC) AS r,
+    row_number() OVER (PARTITION BY table_name, _batch_id, check_name ORDER BY checked_at DESC) AS r_control
+  FROM lotes
 )
 SELECT
   table_name AS tabla,
@@ -110,7 +115,7 @@ SELECT
   total_rows AS filas_revisadas,
   IF(passed, 'Pasa', 'No pasa') AS resultado
 FROM ultima
-WHERE r = 1
+WHERE r = 1 AND r_control = 1
 ORDER BY passed, severity, table_name, check_name
 """
 
