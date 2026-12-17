@@ -37,7 +37,7 @@ La letra es Bahnschrift, que viene con Windows. En otras compus se usa Barlow, q
 
 | Turno | Quién | Slides | Tema |
 |---|---|---|---|
-| 1 | Juani | 1 a 4 | Apertura (Atlanta, 14:35), el problema y el mapa |
+| 1 | Juani | 1 a 4 | Apertura (Atlanta, vuelo real del 27/6/2015), el problema y el mapa |
 | 2 | Judith | 5 y 6 | Infraestructura y Unity Catalog |
 | 3 | Fede | 7 y 8 | Bronze y la API del clima |
 | 4 | Mariángeles | 9 a 11 | Silver de vuelos, octubre y calidad |
