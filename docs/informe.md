@@ -138,7 +138,14 @@ No hizo falta volver a llamar a la API del clima. `vuelos_grupo_1_old` queda com
 
 ![Detalles del catálogo vuelos_grupo_1: Storage Root en lunamcdde](img/uc_catalog_details.png)
 
-> ⏳ **A completar (evidencias):** los `GRANT` de lectura a la cátedra, cuando se sepa qué usuario usará.
+**Lectura para la cátedra.** El pipeline da permiso de lectura sobre `gold` a quien se indique en `gold.reader_principal` (`config/base.toml`). Al correr `gold_star`, ejecuta:
+
+```sql
+GRANT USE CATALOG ON CATALOG vuelos_grupo_1 TO `<usuario>`;
+GRANT USE SCHEMA, SELECT ON SCHEMA vuelos_grupo_1.gold TO `<usuario>`;
+```
+
+No lo aplicamos porque no tenemos el usuario de la cátedra en el workspace: `reader_principal` quedó vacío, y en ese caso no se otorga nada. Para darle acceso alcanza con completar ese valor y volver a correr el Job, sin tocar código.
 
 ---
 
