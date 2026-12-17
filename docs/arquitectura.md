@@ -187,14 +187,14 @@ Requiere permisos de administración del metastore (o `CREATE STORAGE CREDENTIAL
 ### 4.3 Permisos
 
 - **Grupo:** `USE CATALOG` y `CREATE TABLE` / `MODIFY` / `SELECT` sobre los esquemas, para las integrantes que corren tareas.
-- **Cátedra, lectura de `gold`** (la consigna lo pide; el usuario o grupo de la cátedra está `<a completar>`):
+- **Cátedra, lectura de `gold`:** no se aplica, porque el TP se presenta en vivo (decidido el 16/12/2026). Si hiciera falta, `gold_star` lo otorga al completar `gold.reader_principal` en la config:
 
   ```sql
   GRANT USE CATALOG ON CATALOG vuelos_grupo_1 TO `<cátedra>`;
   GRANT USE SCHEMA, SELECT ON SCHEMA vuelos_grupo_1.gold TO `<cátedra>`;
   ```
 
-- **GitHub:** acceso de lectura al repo para la cátedra.
+- **GitHub:** el repo se muestra en la presentación.
 
 ---
 
@@ -233,7 +233,7 @@ DESCRIBE VOLUME vuelos_grupo_1.bronze.flights_raw;
 | External Location | `el_tpi_vuelos` | `abfss://tp-vuelos-grupo1@lunamcdde.dfs.core.windows.net/`; dueña Judith, ALL PRIVILEGES para Mariángeles |
 | Catálogo | `vuelos_grupo_1` | dueña Mariángeles; managed location `abfss://tp-vuelos-grupo1@lunamcdde.dfs.core.windows.net/vuelos_grupo_1` |
 | Volumen de CSV | `vuelos_grupo_1.bronze.flights_raw` | |
-| Lectura para la cátedra | `<a completar>` | `gold` y el repo |
+| Lectura para la cátedra | no se otorga | el TP se presenta en vivo |
 
 **Decisiones y observaciones:**
 
@@ -253,8 +253,8 @@ No anotar acá claves, tokens ni secretos: con el Access Connector no hacen falt
 - [x] Captura de la External Location con **Test connection** OK: `docs/img/uc_external_location_test.png`.
 - [x] Ubicación del catálogo en nuestra ADLS (pestaña *Details*, equivalente a `DESCRIBE CATALOG EXTENDED vuelos_grupo_1`): `docs/img/uc_catalog_details.png`.
 - [x] El Job toma el código de GitHub (`git_source`), no de un Git folder del workspace. La ruta con el commit de `main` se ve en el error de `docs/img/repair_3_error.png`.
-- [x] Los `GRANT` a la cátedra: no se aplicaron porque no tenemos su usuario. El mecanismo está listo (`gold.reader_principal` en la config y `gold_star`), explicado en la sección 3.4 del informe.
+- [x] Los `GRANT` a la cátedra: no se aplicaron, porque el TP se presenta en vivo. El mecanismo está listo (`gold.reader_principal` en la config y `gold_star`), explicado en la sección 3.4 del informe.
 - [x] El DAG del Job: `docs/img/job_dag.png`, en la sección 9.4 del informe.
-- [x] Corrida completa (16/12/2026, unos 7 min): `docs/img/job_run_ok_graph.png` y `docs/img/job_run_ok_timeline.png`.
+- [x] Corrida completa (16/12/2026, 6 min 24 s): `docs/img/job_run_ok_graph.png` y `docs/img/job_run_ok_timeline.png`.
 - [x] Falla a propósito y *repair run*: `docs/img/repair_*.png`, con el guion en `docs/repair_run.md`.
 - [ ] Costo de la corrida (Cost analysis o `system.billing.usage`).

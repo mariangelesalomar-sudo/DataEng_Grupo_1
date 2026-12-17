@@ -145,7 +145,7 @@ GRANT USE CATALOG ON CATALOG vuelos_grupo_1 TO `<usuario>`;
 GRANT USE SCHEMA, SELECT ON SCHEMA vuelos_grupo_1.gold TO `<usuario>`;
 ```
 
-No lo aplicamos porque no tenemos el usuario de la cátedra en el workspace: `reader_principal` quedó vacío, y en ese caso no se otorga nada. Para darle acceso alcanza con completar ese valor y volver a correr el Job, sin tocar código.
+No lo aplicamos: el TP se presenta en vivo y la cátedra no necesita acceso al workspace (decidido el 16/12/2026). `reader_principal` quedó vacío, y en ese caso no se otorga nada. Si hiciera falta dar acceso, alcanza con completar ese valor y volver a correr el Job, sin tocar código.
 
 ---
 
@@ -520,7 +520,7 @@ En todos los casos la tarea termina en error **sin escribir** la tabla afectada.
 | Etiquetas de costo | `proyecto=tpi-vuelos`, `equipo=grupo-1`, `materia=data-engineering` | Las mismas que los recursos de Azure: el gasto del Job se puede atribuir |
 | Trigger | Manual | El crédito es limitado. **En producción:** mensual, al publicarse los datos del mes, con las fechas de ese mes como parámetros |
 
-Con esta configuración, una corrida completa de 2015 tarda unos 7 minutos (sección 9.4).
+Con esta configuración, una corrida completa de 2015 tarda 6 min 24 s (sección 9.4).
 
 ### 9.4 Evidencias
 
@@ -535,7 +535,7 @@ Con esta configuración, una corrida completa de 2015 tarda unos 7 minutos (secc
 
 En la captura, Databricks dibuja `bronze_holidays` en la tercera columna para ordenar el gráfico, pero no depende de ninguna tarea: arranca junto con `bronze_flights`.
 
-**Corrida completa.** El 16/12/2026 corrimos el Job completo, con las 11 tareas, sobre 2015 entero: todas terminaron bien, sin reintentos. Empezó a las 20:25 y terminó cerca de las 20:32: **unos 7 minutos**.
+**Corrida completa.** El 16/12/2026 corrimos el Job completo, con las 11 tareas, sobre 2015 entero: todas terminaron bien, sin reintentos. Duró **6 min 24 s**.
 
 ![Corrida completa: las 11 tareas en verde](img/job_run_ok_graph.png)
 
@@ -558,7 +558,7 @@ La línea de tiempo muestra el paralelismo del DAG:
 | `gold_queries` | 30 s |
 | **Suma de las tareas** | **11 min 26 s** |
 
-- **El paralelismo ahorra cerca del 40 %.** Las tareas suman 11,5 minutos, pero la corrida dura unos 7. Los feriados terminan antes de que `bronze_flights` acabe, `silver_flights` y `silver_reference` corren junto con la rama del clima, y `gold_star` y `gold_ml_training` corren a la vez.
+- **El paralelismo ahorra más del 40 %.** Las tareas suman 11 min 26 s, pero la corrida dura 6 min 24 s. Los feriados terminan antes de que `bronze_flights` acabe, `silver_flights` y `silver_reference` corren junto con la rama del clima, y `gold_star` y `gold_ml_training` corren a la vez.
 - **El camino crítico** es `bronze_flights` → `weather_airports` → `bronze_weather` → `silver_weather` → `gold_star` → `gold_queries`. La tarea más larga es `bronze_flights`, que reescribe los 5,8 millones de vuelos desde el CSV.
 - Los avisos de *Insights* que muestra Databricks en tres tareas son sugerencias de rendimiento, no errores.
 
@@ -609,7 +609,7 @@ Para reparar, en *Repair run* se corrige `end_date` a `2015-12-31`. Databricks p
 | | Corrida completa | Reparación |
 |---|---|---|
 | Tareas que corren | 11 | 8 |
-| Duración | unos 7 min | unos 4 min y medio |
+| Duración | 6 min 24 s | 4 min 41 s |
 
 - **La reparación ahorra tiempo y crédito**, porque no repite lo que ya estaba bien. Lo más largo que se evitó fue `bronze_flights`, que tarda 2,5 minutos.
 - **Es seguro volver a correr lo que falló:** las tareas que fallaron no habían escrito nada, y las que se repararon reemplazan su rango sin duplicar (D33).
